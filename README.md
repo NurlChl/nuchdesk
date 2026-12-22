@@ -78,9 +78,9 @@ Turn off **Start with Windows** in Settings, choose **Quit** in the tray, remove
 flowchart LR
     You -- "ask" --> AI["Your AI app<br>(Claude, Codex, Cursor, ...)"]
     AI -- "steps" --> N["Nuchdesk<br>on your PC"]
-    N -- "mouse, keyboard" --> W["Your apps"]
-    W -- "text on screen" --> N
-    N -- "only what changed" --> AI
+    N -- "clicks, keys" --> W["Your apps"]
+    W -- "text" --> N
+    N -- "changes" --> AI
 ```
 
 A window looks like this to the AI:

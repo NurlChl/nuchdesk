@@ -10,4 +10,5 @@ First public release, for 64-bit Windows.
 - Reads windows as short text, recognizes drawn text on your PC, and reports only what changed after an action.
 - Skills: save a task that worked, record one by hand, replay it in one call, or run it daily without an AI.
 - Desktop app: connect Claude Desktop, Claude Code and Codex with one click, watch and stop every session, change settings. English and Indonesian, light and dark.
+- Works with other local MCP apps too, such as Cursor, VS Code, Gemini CLI, Hermes Agent and OpenClaw: see [the guide](https://github.com/NurlChl/nuchdesk/blob/main/docs/connect.md).
 - Emergency stop with Ctrl+Alt+Shift+Backspace, blocked apps, takeover when you touch the mouse or keyboard, and a local action log.
