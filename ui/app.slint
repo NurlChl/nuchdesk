@@ -1,0 +1,768 @@
+import { Switch, LineEdit, ScrollView, AboutSlint } from "std-widgets.slint";
+import { Theme, Pill, Section, Card, LineIcon } from "theme.slint";
+export { Theme }
+
+export struct ServerRow {
+    client: string,
+    step: string,
+    mode: string,
+    i: int,
+    n: int,
+}
+
+// status: 0 not installed, 1 not registered, 2 registered, 3 active now, 4 registered to another copy
+export struct AiApp {
+    name: string,
+    status: int,
+}
+
+export struct RecentItem {
+    time: string,
+    text: string,
+}
+
+export struct SkillRow {
+    name: string,
+    note: string,
+    steps: int,
+    // Values it needs each time; such a skill is run by the AI.
+    asks: string,
+    // "08:00", or empty.
+    daily: string,
+    // When it last ran without an AI, and why it stopped (empty: it worked).
+    last: string,
+    error: string,
+    busy: bool,
+}
+
+component SkillCard inherits Card {
+    in property <SkillRow> skill;
+    callback run();
+    callback delete();
+    callback daily(string);
+    pure callback valid-time(string) -> bool;
+    property <bool> sure;
+    property <string> typed;
+    outlined: true;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            spacing: 2px;
+            alignment: start;
+            Text { text: skill.name; color: Theme.text; font-size: 13px; font-weight: 600; overflow: elide; }
+            Text {
+                text: skill.note != "" ? skill.note : @tr("{} steps", skill.steps);
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if skill.asks != "": Text {
+                text: @tr("Asks for {}. Tell the AI to run it.", skill.asks);
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if skill.last != "": Text {
+                text: skill.error == "" ? @tr("Ran {}", skill.last) : @tr("Stopped {}: {}", skill.last, skill.error);
+                color: skill.error == "" ? Theme.muted : #e5484d;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+        if skill.asks == "": HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: skill.daily == "" ? @tr("Every day at") : @tr("Runs every day at {}", skill.daily);
+                color: Theme.text;
+                font-size: 12.5px;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if skill.daily == "": LineEdit {
+                width: 76px;
+                height: 30px;
+                text <=> root.typed;
+                placeholder-text: "08:00";
+                accessible-label: @tr("Daily time");
+                accepted(t) => { if root.valid-time(t) { root.daily(t); } }
+            }
+            if skill.daily == "": Pill {
+                text: @tr("Turn on");
+                enabled: root.valid-time(root.typed);
+                clicked => { root.daily(root.typed); }
+            }
+            if skill.daily != "": Pill {
+                text: @tr("Turn off");
+                clicked => { root.daily(""); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if skill.asks == "" && !sure: Pill {
+                text: skill.busy ? @tr("Running") : @tr("Run now");
+                primary: true;
+                enabled: !skill.busy;
+                clicked => { root.run(); }
+            }
+            if sure: Text {
+                text: @tr("Delete this skill?");
+                color: Theme.text;
+                font-size: 12.5px;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if sure: Pill { text: @tr("Cancel"); clicked => { root.sure = false; } }
+            Pill {
+                text: @tr("Delete");
+                primary: sure;
+                clicked => { if sure { root.delete(); } else { root.sure = true; } }
+            }
+        }
+    }
+}
+
+component NowPanel inherits Card {
+    in property <[ServerRow]> rows;
+    in property <int> more;
+    in property <bool> paused;
+    in property <bool> stopped;
+    callback pause-all();
+    callback resume-all();
+    callback stop-all();
+    outlined: true;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        if rows.length == 0 && !stopped: Text {
+            text: @tr("Nothing running");
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        if stopped: VerticalLayout {
+            spacing: 4px;
+            Text { text: @tr("Stopped"); color: Theme.text; font-size: 13px; font-weight: 600; }
+            Text { text: @tr("The AI cannot act until you press Resume."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+        }
+        for row in rows: VerticalLayout {
+            spacing: 3px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: stretch;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: row.mode == "working" ? Theme.live : Theme.muted;
+                }
+                Text {
+                    text: row.mode == "paused" ? @tr("Paused: {}", row.step) : row.step;
+                    color: Theme.text;
+                    font-size: 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if row.n > 0: Text {
+                    text: @tr("{} of {}", row.i, row.n);
+                    color: Theme.muted;
+                    font-size: 12px;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 18px;
+                Text {
+                    text: @tr("from {}", row.client);
+                    color: Theme.muted;
+                    font-size: 12px;
+                }
+            }
+        }
+        if more > 0: Text {
+            text: @tr("+{} more", more);
+            color: Theme.muted;
+            font-size: 12px;
+        }
+        if rows.length > 0 || stopped: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if !stopped: Pill {
+                text: paused ? @tr("Resume") : @tr("Pause");
+                clicked => { if paused { root.resume-all(); } else { root.pause-all(); } }
+            }
+            if !stopped: Pill {
+                text: @tr("Stop");
+                primary: true;
+                clicked => { root.stop-all(); }
+            }
+            if stopped: Pill {
+                text: @tr("Resume");
+                primary: true;
+                clicked => { root.resume-all(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: "Ctrl+Alt+Shift+Backspace";
+                color: Theme.muted;
+                font-size: 11.5px;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+component AppsPanel inherits Card {
+    in property <[AiApp]> apps;
+    callback connect(int);
+    VerticalLayout {
+        padding: 14px;
+        spacing: 12px;
+        for app[index] in apps: HorizontalLayout {
+            spacing: 10px;
+            min-height: 30px;
+            Text {
+                text: app.name;
+                color: Theme.text;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if app.status == 0 || app.status == 2 || app.status == 3: Text {
+                text: app.status == 0 ? @tr("Not installed") : app.status == 3 ? @tr("Active now") : @tr("Connected");
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            if app.status == 1 || app.status == 4: Pill {
+                text: app.status == 4 ? @tr("Update") : @tr("Connect");
+                primary: true;
+                clicked => { root.connect(index); }
+            }
+        }
+    }
+}
+
+component Header inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> back;
+    callback icon-clicked();
+    spacing: 12px;
+    if back: Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: back-touch.has-hover ? Theme.box : transparent;
+        accessible-role: button;
+        accessible-label: @tr("Back");
+        accessible-action-default => { root.icon-clicked(); }
+        LineIcon { commands: "M15 18 L9 12 L15 6"; }
+        back-touch := TouchArea { mouse-cursor: pointer; clicked => { root.icon-clicked(); } }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: title; color: Theme.text; font-size: 18px; font-weight: 600; }
+        if subtitle != "": Text { text: subtitle; color: Theme.muted; font-size: 12.5px; wrap: word-wrap; }
+    }
+    if !back: Rectangle {
+        width: 30px;
+        height: 30px;
+        border-radius: 15px;
+        background: gear-touch.has-hover ? Theme.box : transparent;
+        accessible-role: button;
+        accessible-label: @tr("Settings");
+        accessible-action-default => { root.icon-clicked(); }
+        LineIcon { commands: "M12 2 V5 M12 19 V22 M4.2 4.2 L6.3 6.3 M17.7 17.7 L19.8 19.8 M2 12 H5 M19 12 H22 M4.2 19.8 L6.3 17.7 M17.7 6.3 L19.8 4.2 M15 12 A3 3 0 1 1 9 12 A3 3 0 1 1 15 12"; }
+        gear-touch := TouchArea { mouse-cursor: pointer; clicked => { root.icon-clicked(); } }
+    }
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled();
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text { text: label; color: Theme.text; font-size: 13px; }
+        if hint != "": Text { text: hint; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    }
+    Switch {
+        enabled: root.enabled;
+        checked <=> root.checked;
+        toggled => { root.toggled(); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Nuchdesk";
+    icon: @image-url("../assets/nuchdesk.png");
+    min-width: 340px;
+    min-height: 420px;
+    preferred-width: 460px;
+    preferred-height: 660px;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+
+    in property <int> connected;
+    in property <[ServerRow]> rows;
+    in property <int> more;
+    in property <bool> paused;
+    in property <bool> stopped;
+    in property <[AiApp]> apps;
+    in property <[RecentItem]> recent;
+    // 0 none, 1 restart <app>, 2 risky location (click again), 3 error (detail),
+    // 4 close <app> first (its file was edited directly)
+    in property <int> note-kind;
+    in property <string> note-app;
+    in property <string> note-detail;
+    in property <string> version;
+    // Page margins: content stays readable (640 px) however wide the window is.
+    property <length> side: root.width > 684px ? (root.width - 640px) / 2 : root.width < 400px ? 14px : 22px;
+    // 0 home, 1 settings, 2 skills
+    in-out property <int> page;
+    in property <[SkillRow]> skills;
+    // Steps just recorded, waiting for a name.
+    in property <[string]> taped;
+    in property <string> skill-error;
+    property <string> tape-name;
+    property <string> tape-note;
+    in-out property <string> deny-apps;
+    in-out property <string> allow-apps;
+    in-out property <bool> system-on;
+    in-out property <bool> log-on;
+    in-out property <bool> popup-on: true;
+    in-out property <bool> autostart-on;
+    in property <string> settings-error;
+    // The settings file could not be read: show why and change nothing.
+    in property <string> settings-load-error;
+
+    callback pause-all();
+    callback resume-all();
+    callback stop-all();
+    callback connect(int);
+    callback save-settings();
+    callback record-skill();
+    callback save-recording(string, string);
+    callback discard-recording();
+    callback run-skill(string);
+    callback set-daily(string, string);
+    callback delete-skill(string);
+    pure callback valid-time(string) -> bool;
+
+    if page == 0: ScrollView {
+        VerticalLayout {
+            padding: root.side;
+            padding-top: 18px;
+            padding-bottom: 22px;
+            spacing: 0;
+            Header {
+                title: "Nuchdesk";
+                subtitle: stopped ? @tr("Stopped · the AI cannot act until you resume")
+                    : connected > 0 ? @tr("Connected · the AI can see and use this computer")
+                    : @tr("Ready · connect an AI app below");
+                icon-clicked => { root.page = 1; }
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("Now"); }
+            Rectangle { height: 8px; }
+            NowPanel {
+                rows: root.rows;
+                more: root.more;
+                paused: root.paused;
+                stopped: root.stopped;
+                pause-all => { root.pause-all(); }
+                resume-all => { root.resume-all(); }
+                stop-all => { root.stop-all(); }
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("AI apps"); }
+            Rectangle { height: 8px; }
+            AppsPanel {
+                apps: root.apps;
+                connect(i) => { root.connect(i); }
+            }
+            if note-kind != 0: Text {
+                text: note-kind == 1 ? @tr("Done. Restart {} to use Nuchdesk.", note-app)
+                    : note-kind == 4 ? @tr("Done. If {} is open, close it completely, then open it again; while it runs it can undo this change.", note-app)
+                    : note-kind == 2 ? @tr("This Nuchdesk is in Downloads or a temp folder and may be deleted later, which breaks {}. Move it to a lasting folder first, or press Connect again to go ahead.", note-app)
+                    : @tr("Could not connect {}: {}", note-app, note-detail);
+                color: note-kind == 3 ? #e5484d : Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("Skills"); }
+            Rectangle { height: 8px; }
+            Card {
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text {
+                        text: skills.length == 0 ? @tr("Tasks Nuchdesk can repeat fast") : @tr("{} saved", skills.length);
+                        color: Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Pill { text: @tr("Open"); clicked => { root.page = 2; } }
+                }
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("Recent"); }
+            Rectangle { height: 8px; }
+            if recent.length == 0: Text { text: @tr("Nothing yet"); color: Theme.muted; font-size: 12.5px; }
+            for item in recent: HorizontalLayout {
+                spacing: 12px;
+                padding-bottom: 6px;
+                Text { text: item.time; color: Theme.muted; font-size: 12px; width: 40px; }
+                Text { text: item.text; color: Theme.text; font-size: 12.5px; overflow: elide; horizontal-stretch: 1; }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+
+    if page == 2: ScrollView {
+        VerticalLayout {
+            padding: root.side;
+            padding-top: 18px;
+            padding-bottom: 22px;
+            spacing: 0;
+            Header {
+                title: @tr("Skills");
+                subtitle: @tr("Tasks Nuchdesk repeats quickly. The AI also saves and improves these as it works.");
+                back: true;
+                icon-clicked => { root.page = 0; }
+            }
+            Rectangle { height: 18px; }
+            if taped.length == 0: Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text {
+                        text: @tr("Show a task once: press Record, do it as usual, then press Done in the small popup.");
+                        color: Theme.text;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Pill { text: @tr("Record a task"); primary: true; clicked => { root.record-skill(); } }
+                    }
+                }
+            }
+            if taped.length > 0: Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text { text: @tr("{} steps recorded", taped.length); color: Theme.text; font-size: 13px; font-weight: 600; }
+                    for step[i] in taped: Text {
+                        text: (i + 1) + ". " + step;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                    LineEdit { text <=> root.tape-name; placeholder-text: @tr("Name, like daily report"); }
+                    LineEdit { text <=> root.tape-note; placeholder-text: @tr("What it does (helps the AI choose it)"); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Pill {
+                            text: @tr("Save");
+                            primary: true;
+                            enabled: root.tape-name != "";
+                            clicked => {
+                                root.save-recording(root.tape-name, root.tape-note);
+                                if root.skill-error == "" { root.tape-name = ""; root.tape-note = ""; }
+                            }
+                        }
+                        Pill { text: @tr("Discard"); clicked => { root.discard-recording(); } }
+                    }
+                }
+            }
+            if skill-error != "": Text {
+                text: skill-error;
+                color: #e5484d;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 14px; }
+            VerticalLayout {
+                spacing: 10px;
+                for s in skills: SkillCard {
+                    skill: s;
+                    run => { root.run-skill(s.name); }
+                    delete => { root.delete-skill(s.name); }
+                    daily(t) => { root.set-daily(s.name, t); }
+                    valid-time(t) => { root.valid-time(t) }
+                }
+            }
+            if skills.length > 0: Rectangle { height: 12px; }
+            if skills.length > 0: Text {
+                text: @tr("Daily skills run without an AI, when the computer is unlocked and not in use and Nuchdesk is in the tray.");
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+
+    if page == 1: ScrollView {
+        VerticalLayout {
+            padding: root.side;
+            padding-top: 18px;
+            padding-bottom: 22px;
+            spacing: 0;
+            Header {
+                title: @tr("Settings");
+                subtitle: @tr("Applies to new AI sessions");
+                back: true;
+                icon-clicked => { root.save-settings(); root.page = 0; }
+            }
+            if settings-load-error != "": Text {
+                text: @tr("Could not read the settings file, so nothing can be changed here: {}", settings-load-error);
+                color: #e5484d;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("Apps the AI may not touch"); }
+            Rectangle { height: 6px; }
+            LineEdit {
+                enabled: root.settings-load-error == "";
+                text <=> root.deny-apps;
+                placeholder-text: "KeePass.exe, banking.exe";
+                edited => { root.save-settings(); }
+            }
+            Rectangle { height: 14px; }
+            Section { text: @tr("Only these apps (empty = all)"); }
+            Rectangle { height: 6px; }
+            LineEdit {
+                enabled: root.settings-load-error == "";
+                text <=> root.allow-apps;
+                placeholder-text: "msedge.exe, EXCEL.EXE";
+                edited => { root.save-settings(); }
+            }
+            Rectangle { height: 18px; }
+            Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 14px;
+                    SettingRow {
+                        label: @tr("Popup while the AI works");
+                        hint: @tr("When off, only the orange border shows. Ctrl+Alt+Shift+Backspace still stops the AI.");
+                        checked <=> root.popup-on;
+                        toggled => { root.save-settings(); }
+                    }
+                    SettingRow {
+                        enabled: root.settings-load-error == "";
+                        label: @tr("System tool");
+                        hint: @tr("Lets the AI run PowerShell, edit files and the registry.");
+                        checked <=> root.system-on;
+                        toggled => { root.save-settings(); }
+                    }
+                    SettingRow {
+                        enabled: root.settings-load-error == "";
+                        label: @tr("Action log");
+                        hint: @tr("Keeps a local record of every action.");
+                        checked <=> root.log-on;
+                        toggled => { root.save-settings(); }
+                    }
+                    SettingRow {
+                        label: @tr("Start with Windows");
+                        hint: "";
+                        checked <=> root.autostart-on;
+                        toggled => { root.save-settings(); }
+                    }
+                }
+            }
+            if settings-error != "": Text {
+                text: @tr("Could not save: {}", settings-error);
+                color: #e5484d;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 18px; }
+            Section { text: @tr("About"); }
+            Rectangle { height: 6px; }
+            Text { text: "Nuchdesk " + version + " · MIT"; color: Theme.text; font-size: 12.5px; }
+            Rectangle { height: 10px; }
+            AboutSlint { }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+}
+
+// The tray icon. Left click opens the window; the menu has Open, Stop all, Quit.
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../assets/nuchdesk.png");
+    tooltip: "Nuchdesk";
+    callback open();
+    callback stop-all();
+    callback resume-all();
+    callback quit();
+    clicked => { root.open(); }
+    Menu {
+        MenuItem { title: @tr("Open"); activated => { root.open(); } }
+        MenuItem { title: @tr("Stop all"); activated => { root.stop-all(); } }
+        MenuItem { title: @tr("Resume"); activated => { root.resume-all(); } }
+        MenuSeparator { }
+        MenuItem { title: @tr("Quit"); activated => { root.quit(); } }
+    }
+}
+
+component PopupPill inherits Pill {
+    min-width: 72px;
+    max-width: 72px;
+    height: 26px;
+}
+
+// The small always-on-top status card while an AI is working. One for all
+// sessions. Never takes focus; hidden from screenshots.
+export component StatusPopup inherits Window {
+    title: "Nuchdesk status";
+    no-frame: true;
+    always-on-top: true;
+    width: 330px;
+    height: body.preferred-height;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    default-font-size: 13px;
+    in property <[ServerRow]> rows;
+    in property <int> more;
+    in property <bool> paused;
+    in property <bool> stopped;
+    in property <bool> done;
+    // The user is showing a task; `taped` steps so far.
+    in property <bool> recording;
+    in property <int> taped;
+    callback finish-recording(bool);
+    callback pause-all();
+    callback resume-all();
+    callback stop-all();
+    // Dragging anywhere but the buttons moves the popup (logical px from where it was pressed).
+    callback drag-by(length, length);
+    callback drag-end();
+    // × hides the popup until the next batch.
+    callback hide-popup();
+    // Never show it again (Settings turns it back on).
+    callback always-hide();
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+    }
+    grip := TouchArea {
+        mouse-cursor: move;
+        moved => {
+            if self.pressed {
+                root.drag-by(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+            }
+        }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up {
+                root.drag-end();
+            }
+        }
+    }
+    body := VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 8px;
+        VerticalLayout {
+            padding-right: 22px;
+            spacing: 8px;
+            if stopped: Text { text: @tr("Stopped"); color: Theme.text; font-size: 13px; font-weight: 600; }
+            if recording: Text { text: @tr("Recording · {} steps", taped); color: Theme.text; font-size: 13px; font-weight: 600; }
+            if done && !recording && !stopped && rows.length == 0: Text { text: @tr("Done"); color: Theme.text; font-size: 13px; font-weight: 600; }
+            for row in rows: VerticalLayout {
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: row.mode == "working" ? Theme.live : Theme.muted;
+                    }
+                    Text {
+                        text: row.mode == "paused" ? @tr("Paused: {}", row.step) : row.step;
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                    if row.n > 0: Text { text: @tr("{} of {}", row.i, row.n); color: Theme.muted; font-size: 12px; }
+                }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    Text { text: @tr("from {}", row.client); color: Theme.muted; font-size: 12px; overflow: elide; }
+                }
+            }
+            if more > 0: Text { text: @tr("+{} more", more); color: Theme.muted; font-size: 12px; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            min-height: 26px;
+            VerticalLayout {
+                alignment: center;
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text {
+                    text: recording ? @tr("Do the task as usual") : "Ctrl+Alt+Shift+Backspace";
+                    color: Theme.muted;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+                if !recording: HorizontalLayout {
+                    alignment: start;
+                    link := Text {
+                        text: @tr("Always hide");
+                        color: link-touch.has-hover ? Theme.text : Theme.muted;
+                        font-size: 11px;
+                        font-weight: 600;
+                        accessible-role: button;
+                        accessible-label: self.text;
+                        accessible-action-default => { root.always-hide(); }
+                        link-touch := TouchArea { mouse-cursor: pointer; clicked => { root.always-hide(); } }
+                    }
+                }
+            }
+            if recording: PopupPill { text: @tr("Cancel"); clicked => { root.finish-recording(false); } }
+            if recording: PopupPill { text: @tr("Done"); primary: true; clicked => { root.finish-recording(true); } }
+            if stopped && !recording: PopupPill { text: @tr("Resume"); primary: true; clicked => { root.resume-all(); } }
+            if !stopped && !done && !recording: PopupPill {
+                text: paused ? @tr("Resume") : @tr("Pause");
+                clicked => { if paused { root.resume-all(); } else { root.pause-all(); } }
+            }
+            if !stopped && !done && !recording: PopupPill { text: @tr("Stop"); primary: true; clicked => { root.stop-all(); } }
+        }
+    }
+    // × in the top-right corner: 22 px, 6 px from the edges.
+    if !recording: Rectangle {
+        x: parent.width - 28px;
+        y: 6px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: x-touch.has-hover ? Theme.box : transparent;
+        accessible-role: button;
+        accessible-label: @tr("Hide");
+        accessible-action-default => { root.hide-popup(); }
+        LineIcon {
+            width: 12px;
+            height: 12px;
+            stroke: Theme.muted;
+            commands: "M6 6 L18 18 M18 6 L6 18";
+        }
+        x-touch := TouchArea { mouse-cursor: pointer; clicked => { root.hide-popup(); } }
+    }
+}

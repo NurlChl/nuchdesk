@@ -1,0 +1,22 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove names, passwords and other private text before posting. Security problem? [Report it privately](https://github.com/NurlChl/nuchdesk/security/advisories/new) instead."
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "What did you ask the AI, what did you expect, and what happened instead?" }
+    validations: { required: true }
+  - type: input
+    id: app
+    attributes: { label: AI app, placeholder: "Claude Desktop, Claude Code, Codex, ..." }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Nuchdesk and Windows version, placeholder: "0.1.0, Windows 11 25H2" }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: Log lines, description: "The last lines of %LOCALAPPDATA%\\Nuchdesk\\actions.jsonl, if they help.", render: json }

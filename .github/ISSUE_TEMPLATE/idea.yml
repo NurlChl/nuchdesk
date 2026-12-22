@@ -1,0 +1,11 @@
+name: Idea
+description: Suggest something new or better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: What do you want to get done, description: "The task or problem, not only the solution." }
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Your idea }

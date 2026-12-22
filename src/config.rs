@@ -1,0 +1,79 @@
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Deserialize, Serialize, Debug, Clone, PartialEq, Eq)]
+#[serde(default)]
+pub struct Config {
+    /// Registers the `system` tool (PowerShell, files, registry, processes).
+    pub enable_system: bool,
+    /// Exe names Nuchdesk must never read or touch (case-insensitive).
+    pub deny_apps: Vec<String>,
+    /// When non-empty, only these exe names may be read or touched.
+    pub allow_apps: Vec<String>,
+    /// Write every action to the local action log.
+    pub log: bool,
+    /// Show the small status popup while the AI works.
+    pub popup: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config { enable_system: false, deny_apps: vec![], allow_apps: vec![], log: true, popup: true }
+    }
+}
+
+pub fn default_path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Nuchdesk").join("config.toml"))
+}
+
+/// A missing file means defaults; a malformed one is an error.
+pub fn load(path: Option<&Path>) -> anyhow::Result<Config> {
+    let path = match path.map(Path::to_path_buf).or_else(default_path) {
+        Some(p) => p,
+        None => return Ok(Config::default()),
+    };
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(toml::from_str(&text)
+            .map_err(|e| anyhow::anyhow!("config {}: {e}", path.display()))?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Write the settings, keeping comments and any other keys in the file.
+pub fn save(path: &Path, cfg: &Config) -> anyhow::Result<()> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|e| anyhow::anyhow!("config {}: {e}", path.display()))?;
+    let list = |v: &[String]| {
+        let mut a = toml_edit::Array::new();
+        v.iter().for_each(|s| a.push(s.as_str()));
+        toml_edit::value(a)
+    };
+    let keep = |doc: &mut toml_edit::DocumentMut, k: &str, v: toml_edit::Item| {
+        match doc.get_mut(k).and_then(|i| i.as_value_mut()) {
+            // Keep the comment after the value.
+            Some(old) => {
+                let decor = old.decor().clone();
+                if let Some(mut nv) = v.into_value().ok() {
+                    *nv.decor_mut() = decor;
+                    *old = nv;
+                }
+            }
+            None => doc[k] = v,
+        }
+    };
+    keep(&mut doc, "enable_system", toml_edit::value(cfg.enable_system));
+    keep(&mut doc, "deny_apps", list(&cfg.deny_apps));
+    keep(&mut doc, "allow_apps", list(&cfg.allow_apps));
+    keep(&mut doc, "log", toml_edit::value(cfg.log));
+    keep(&mut doc, "popup", toml_edit::value(cfg.popup));
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, doc.to_string())?;
+    Ok(())
+}

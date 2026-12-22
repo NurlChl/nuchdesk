@@ -1,0 +1,20 @@
+use nuchdesk::platform::windows::theme::{palette, rgb};
+
+#[test]
+fn palettes_match_spec() {
+    let l = palette(true);
+    assert_eq!(l.bg, rgb(0xFF, 0xFF, 0xFF));
+    assert_eq!(l.box_, rgb(0xF4, 0xF4, 0xF4));
+    assert_eq!(l.border, rgb(0xE5, 0xE5, 0xE5));
+    assert_eq!(l.text, rgb(0x0D, 0x0D, 0x0D));
+    assert_eq!(l.primary_bg, rgb(0x0D, 0x0D, 0x0D));
+    assert_eq!(l.primary_fg, rgb(0xFF, 0xFF, 0xFF));
+    let d = palette(false);
+    assert_eq!(d.bg, rgb(0x21, 0x21, 0x21));
+    assert_eq!(d.box_, rgb(0x2A, 0x2A, 0x2A));
+    assert_eq!(d.border, rgb(0x3A, 0x3A, 0x3A));
+    assert_eq!(d.text, rgb(0xEC, 0xEC, 0xEC));
+    assert_eq!(d.primary_bg, rgb(0xEC, 0xEC, 0xEC));
+    assert_eq!(d.primary_fg, rgb(0x0D, 0x0D, 0x0D));
+    assert_eq!(rgb(0xFF, 0x8A, 0x00).0, 0x0000_8AFF, "COLORREF is 0x00BBGGRR");
+}

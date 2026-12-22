@@ -1,0 +1,212 @@
+<div align="center">
+
+<img src="assets/nuchdesk.png" width="96" alt="">
+
+# Nuchdesk
+
+**Give the AI app you already use eyes and hands on your Windows PC.**
+
+Fast, light on tokens, no API key. One file.
+
+[![CI](https://github.com/NurlChl/nuchdesk/actions/workflows/ci.yml/badge.svg)](https://github.com/NurlChl/nuchdesk/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/NurlChl/nuchdesk)](https://github.com/NurlChl/nuchdesk/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+**[Download for Windows](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** · [How it works](#how-it-works) · [Skills](#skills-the-second-time-is-faster) · [Safety](#safety) · [Questions](#questions)
+
+<img src="docs/images/app.png" width="860" alt="The Nuchdesk app: connected AI apps, saved skills with a daily run, and settings">
+
+</div>
+
+Ask Claude or Codex to do something on your computer, and it does it, in the apps you have open:
+
+> *"In the Excel window, put the total of column B in B20 and save."*
+>
+> *"What does the error on my screen mean? Fix it if you can."*
+>
+> *"Do my daily sales report the way we did it yesterday."*
+
+Nuchdesk is an [MCP](https://modelcontextprotocol.io) server with a small desktop app. The thinking comes from the subscription you already pay for, such as Claude Pro or ChatGPT Plus. Nuchdesk calls no AI service itself.
+
+## Why Nuchdesk
+
+- **Text instead of screenshots.** The AI reads a window as a few short lines, and after each action only what changed. In [our comparison](#numbers) that took about 4 times fewer tokens than Windows-MCP.
+- **Whole tasks in one call.** Buttons are named by the text on them, so "open, click, type, save" is one request, not five rounds of look and click.
+- **It gets faster with use.** A task that worked can be kept as a [skill](#skills-the-second-time-is-faster) and replayed in one call, or every day with no AI at all.
+- **You stay in charge.** Touch the mouse and the AI stops. One shortcut stops everything.
+- **Nothing to set up.** One 12 MB `.exe`, no runtime and no account.
+
+## Install
+
+1. **[Download `nuchdesk.exe`](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** and move it somewhere permanent, such as `C:\Tools\Nuchdesk\`. Your AI app starts it from there, so not in Downloads.
+2. **Double-click it.** The file is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. You can [verify the download](SECURITY.md#check-a-download) first.
+3. Press **Connect** next to Claude Desktop, Claude Code or Codex, then **restart that app**.
+4. **Ask for something**, for example: *"Open Calculator and work out 15% of 2,340."*
+
+<details>
+<summary>Connect another MCP app, or do it by hand</summary>
+
+`nuchdesk.exe --print-config` prints the exact lines for your path.
+
+- **Claude Code:** `claude mcp add nuchdesk -- "C:\Tools\Nuchdesk\nuchdesk.exe"`
+- **Claude Desktop**, in `claude_desktop_config.json`:
+  ```json
+  { "mcpServers": { "nuchdesk": { "command": "C:\\Tools\\Nuchdesk\\nuchdesk.exe" } } }
+  ```
+- **Codex**, in `~/.codex/config.toml`:
+  ```toml
+  [mcp_servers.nuchdesk]
+  command = 'C:\Tools\Nuchdesk\nuchdesk.exe'
+  ```
+- **Any other app** that can start a local (stdio) MCP server: use the path to `nuchdesk.exe` as the command, without arguments.
+
+</details>
+
+<details>
+<summary>Build it yourself</summary>
+
+With [Rust](https://rustup.rs) 1.96 or newer (MSVC toolchain): `cargo build --release`. The result is `target\release\nuchdesk.exe`.
+
+</details>
+
+<details>
+<summary>Uninstall</summary>
+
+Turn off **Start with Windows** in Settings, choose **Quit** in the tray, remove `nuchdesk` from your AI apps, then delete `nuchdesk.exe`, the `skills` folder beside it, `%APPDATA%\Nuchdesk` and `%LOCALAPPDATA%\Nuchdesk`.
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+    You -- "ask" --> AI["Your AI app<br>(Claude, Codex, ...)"]
+    AI -- "steps" --> N["Nuchdesk<br>on your PC"]
+    N -- "mouse, keyboard" --> W["Your apps"]
+    W -- "text on screen" --> N
+    N -- "only what changed" --> AI
+```
+
+A window looks like this to the AI:
+
+```
+w3 "Book1 - Excel" EXCEL.EXE s1 0,0 1920x1040 focused
+e5 edit "Name Box" ="A1" focused
+e6 button "Bold"
+```
+
+It answers with steps, and Nuchdesk waits for the screen to settle before it reports back:
+
+```json
+{"steps": [{"use": {"win": "Excel"}}, {"click": {"target": "Bold"}}, {"type": {"text": "Total", "enter": true}}]}
+```
+```
+ok 3/3
+~ e5 edit "Name Box" ="A2"
+```
+
+Text that is drawn as pixels, as in games and canvases, is recognized on your PC with the text recognition built into Windows. Screenshots are the last resort.
+
+<details>
+<summary>All nine tools</summary>
+
+| Tool | What it does |
+|---|---|
+| `look` | List screens and windows, or read one window as text. Can search, or show only changes. |
+| `act` | Run steps in order: open, use, click, type, key, scroll, drag, set, select, wait, waitfor. |
+| `skill` | Save the steps that just worked under a name; run, show, list or delete saved ones. |
+| `shot` | Screenshot of a screen, window, area, or only what just changed. |
+| `app` | Open an app; focus, move, minimize, maximize, restore or close a window. |
+| `web` | Read the page a browser shows, or fetch a public URL, as plain text. |
+| `util` | Clipboard text and Windows notifications. |
+| `status` | Idle, working, paused or stopped, and the last step. |
+| `system` | PowerShell, text files, registry, processes. **Off unless you turn it on.** |
+
+Together they add about 9,000 characters to a conversation, once.
+
+</details>
+
+## Skills: the second time is faster
+
+A skill is a saved list of steps, such as "open this, click *New*, type `{{customer}}`". It replays in one call, without the AI reading the screen or thinking in between.
+
+| | How |
+|---|---|
+| **Let the AI learn** | Just work. It is told to save tasks that may come back, and is reminded when it repeats itself. If a skill breaks because an app changed, it finishes the task and saves the better version. |
+| **Show it yourself** | In the app: **Skills → Record a task**, do it once, press **Done**. |
+| **Run it every day** | Give a skill a time. Nuchdesk runs it **without an AI, at zero tokens**, once the PC is unlocked and untouched for 30 seconds. The app must be open or in the tray. Only you can turn this on. |
+| **From a script** | `nuchdesk.exe --run "daily report" name=value` |
+
+Every connected AI app shares the same skills. They are plain JSON files in the `skills` folder beside `nuchdesk.exe` (or `%APPDATA%\Nuchdesk\skills` if that folder is read-only). Text you type while recording is stored in them. Password fields are not: they become a blank to fill in on each run.
+
+## Safety
+
+An AI with a mouse deserves some rules:
+
+- **Emergency stop: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Backspace</kbd>**, from any app. Every AI session stays stopped until you press **Resume**.
+- **Your hands win.** Move the mouse or type, and the current steps stop.
+- **You can see it working.** An orange border marks the screen, and a small popup shows each step with **Pause** and **Stop**. The popup can be hidden for good; the border stays.
+- **Block apps** in Settings, such as your password manager or bank. The AI cannot read or control them, and they are blacked out in screenshots.
+- **Password fields are never read.**
+- **Commands are off.** The `system` tool does not exist for the AI until you switch it on.
+- **Everything is logged** on your PC in `%LOCALAPPDATA%\Nuchdesk\actions.jsonl`: the length of typed text, never the text. You can turn it off.
+
+Two things to know. **What the AI reads is sent to your AI provider**, like anything else you type into that app. And text on a web page or in an email **can try to trick an AI** into doing something, so keep your AI app's approval prompts on for anything that matters. More in [SECURITY.md](SECURITY.md).
+
+## Numbers
+
+Measured on one Windows 11 PC with a 1920×1080 screen. The time your AI spends thinking comes on top.
+
+| | |
+|---|---|
+| One click, until the screen is still again | 0.17–0.20 s |
+| Three clicks by name in one call | 0.46 s |
+| The same three clicks as a saved skill | 0.42 s, one short line back |
+| Reading drawn text (720×330 pixels) | 0.22 s, then 0.03 s while it stays the same |
+
+The same five steps with Windows-MCP 4.2.11: overview, read a window, type and check, read a folder, read a web page.
+
+| | Nuchdesk | Windows-MCP |
+|---|---:|---:|
+| Tokens for the five steps | **2,454** | 10,166 |
+| Tokens for the tool list, once | **2,668** | 7,783 |
+| Tool calls | **5** | 9 |
+
+Token counts are estimates. The method, every step (including the one where Windows-MCP was quicker) and how to run it yourself are in [bench/results.md](bench/results.md).
+
+## Questions
+
+**Does it cost anything?** Nuchdesk is free and open source. You need an AI app that can use local MCP servers; its own plan and limits apply.
+
+**Does it send data anywhere?** Nuchdesk has no telemetry and no account. It answers the AI app that started it, and goes online only when the AI uses `web` with a URL.
+
+**Can I keep using the PC meanwhile?** There is one mouse and one keyboard, so you take turns. If you touch them, the AI stops.
+
+**Why can't it control some windows?** Windows does not let normal programs control apps that run as administrator. Nuchdesk tells the AI so.
+
+**Mac or Linux?** macOS is planned. Linux is not, for now.
+
+**Can I talk to it?** Not yet in Nuchdesk itself, but see below.
+
+## Roadmap
+
+- [x] Windows: read, act, desktop app
+- [x] Skills, recording and daily runs
+- [ ] Type or talk to it from the popup
+- [ ] macOS
+
+Have an idea? [Open an issue](https://github.com/NurlChl/nuchdesk/issues/new/choose).
+
+## Contributing
+
+Bug reports, translations and code are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Security problems go [here, privately](SECURITY.md).
+
+## License
+
+[MIT](LICENSE). The licenses of the packages inside the `.exe` are in `THIRD-PARTY-LICENSES.txt` on each [release](https://github.com/NurlChl/nuchdesk/releases).
+
+The desktop window is built with Slint, under its Royalty-free License:
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+
+<sub>Nuchdesk is an independent project, not affiliated with Anthropic, OpenAI or Microsoft. Product names belong to their owners.</sub>

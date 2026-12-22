@@ -1,0 +1,48 @@
+[package]
+name = "nuchdesk"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+description = "Lets your AI app see and use your Windows computer, fast and cheap in tokens"
+license = "MIT"
+repository = "https://github.com/NurlChl/nuchdesk"
+keywords = ["mcp", "desktop-automation", "windows", "ai-agent", "computer-use"]
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+arboard = { version = "3.7.0", default-features = false }
+base64 = "0.23.1"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+html2text = "0.17.4"
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+notify-rust = "4.19.1"
+raw-window-handle = "0.6"
+rmcp = { version = "3.16.0", features = ["server", "transport-io", "macros", "schemars"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-software", "software-renderer-systemfonts", "accessibility", "compat-1-2", "system-tray", "raw-window-handle-06"] }
+tokio = { version = "1.55.0", features = ["rt", "macros", "io-std", "time", "sync"] }
+toml = "1.2.3"
+toml_edit = "0.25.22"
+ureq = "3.6.0"
+url = "2.5.9"
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_Threading", "Win32_Security", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_System_Registry", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Pipes", "Win32_Security_Authorization", "Win32_System_IO", "Win32_Globalization", "Foundation", "Foundation_Collections", "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_Storage_Packaging_Appx", "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1
+
+# Shrinking screenshots and enlarging text for OCR is pure number crunching.
+[profile.release.package.image]
+opt-level = 3
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1.34"

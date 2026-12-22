@@ -1,0 +1,68 @@
+// The clean Nuchdesk look. Follows the Windows light/dark setting through Palette.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> bg: dark ? #212121 : #ffffff;
+    out property <color> box: dark ? #2a2a2a : #f4f4f4;
+    out property <color> line: dark ? #3a3a3a : #e5e5e5;
+    out property <color> text: dark ? #ececec : #0d0d0d;
+    out property <color> muted: dark ? #939393 : #787878;
+    out property <color> primary-bg: dark ? #ececec : #0d0d0d;
+    out property <color> primary-fg: dark ? #0d0d0d : #ffffff;
+    out property <color> outline: dark ? #4a4a4a : #d9d9d9;
+    out property <color> live: #ff8a00;
+    out property <string> font: "Segoe UI Variable Text";
+}
+
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 30px;
+    min-width: label.preferred-width + 28px;
+    border-radius: self.height / 2;
+    background: !enabled ? Theme.box : primary ? (touch.has-hover ? Theme.primary-bg.transparentize(0.15) : Theme.primary-bg) : (touch.has-hover ? Theme.box : Theme.bg);
+    border-width: primary ? 0 : 1px;
+    border-color: Theme.outline;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { if enabled { clicked(); } }
+    label := Text {
+        text: root.text;
+        color: !enabled ? Theme.muted : primary ? Theme.primary-fg : Theme.text;
+        font-size: 12.5px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: enabled ? pointer : default;
+        clicked => { if enabled { root.clicked(); } }
+    }
+}
+
+export component Section inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+export component Card inherits Rectangle {
+    in property <bool> outlined;
+    background: outlined ? Theme.bg : Theme.box;
+    border-radius: 12px;
+    border-width: outlined ? 1px : 0;
+    border-color: Theme.line;
+}
+
+export component LineIcon inherits Path {
+    stroke: Theme.text;
+    stroke-width: 1.6px;
+    fill: transparent;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 18px;
+    height: 18px;
+}

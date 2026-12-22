@@ -1,0 +1,228 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: id\n"
+
+msgid "Nothing running"
+msgstr "Tidak ada yang sedang berjalan"
+
+msgid "Stopped"
+msgstr "Dihentikan"
+
+msgid "The AI cannot act until you press Resume."
+msgstr "AI tidak bisa bertindak sampai kamu menekan Lanjutkan."
+
+msgid "Paused: {}"
+msgstr "Dijeda: {}"
+
+msgid "{} of {}"
+msgstr "{} dari {}"
+
+msgid "from {}"
+msgstr "dari {}"
+
+msgid "+{} more"
+msgstr "+{} lainnya"
+
+msgid "Resume"
+msgstr "Lanjutkan"
+
+msgid "Pause"
+msgstr "Jeda"
+
+msgid "Stop"
+msgstr "Hentikan"
+
+msgid "Not installed"
+msgstr "Tidak terpasang"
+
+msgid "Active now"
+msgstr "Aktif sekarang"
+
+msgid "Connected"
+msgstr "Terhubung"
+
+msgid "Update"
+msgstr "Perbarui"
+
+msgid "Connect"
+msgstr "Hubungkan"
+
+msgid "Back"
+msgstr "Kembali"
+
+msgid "Settings"
+msgstr "Pengaturan"
+
+msgid "Stopped · the AI cannot act until you resume"
+msgstr "Dihentikan · AI tidak bisa bertindak sampai kamu melanjutkan"
+
+msgid "Connected · the AI can see and use this computer"
+msgstr "Terhubung · AI bisa melihat dan memakai komputer ini"
+
+msgid "Ready · connect an AI app below"
+msgstr "Siap · hubungkan aplikasi AI di bawah"
+
+msgid "Now"
+msgstr "Sekarang"
+
+msgid "AI apps"
+msgstr "Aplikasi AI"
+
+msgid "Recent"
+msgstr "Terakhir"
+
+msgid "Nothing yet"
+msgstr "Belum ada"
+
+msgid "Applies to new AI sessions"
+msgstr "Berlaku untuk sesi AI baru"
+
+msgid "Apps the AI may not touch"
+msgstr "Aplikasi yang tidak boleh disentuh AI"
+
+msgid "Only these apps (empty = all)"
+msgstr "Hanya aplikasi ini (kosong = semua)"
+
+msgid "System tool"
+msgstr "Alat system"
+
+msgid "Lets the AI run PowerShell, edit files and the registry."
+msgstr "Mengizinkan AI menjalankan PowerShell, mengubah file dan registry."
+
+msgid "Action log"
+msgstr "Log aksi"
+
+msgid "Keeps a local record of every action."
+msgstr "Menyimpan catatan lokal setiap aksi."
+
+msgid "Start with Windows"
+msgstr "Jalankan saat Windows mulai"
+
+msgid "About"
+msgstr "Tentang"
+msgid "Done. Restart {} to use Nuchdesk."
+msgstr "Selesai. Buka ulang {} untuk memakai Nuchdesk."
+
+msgid "This Nuchdesk is in Downloads or a temp folder and may be deleted later, which breaks {}. Move it to a lasting folder first, or press Connect again to go ahead."
+msgstr "Nuchdesk ini ada di Downloads atau folder sementara dan bisa terhapus nanti, sehingga {} tidak bisa memakainya. Pindahkan dulu ke folder tetap, atau tekan Hubungkan lagi untuk tetap lanjut."
+
+msgid "Could not connect {}: {}"
+msgstr "Gagal menghubungkan {}: {}"
+
+msgid "Could not save: {}"
+msgstr "Gagal menyimpan: {}"
+
+msgid "Open"
+msgstr "Buka"
+
+msgid "Stop all"
+msgstr "Hentikan semua"
+
+msgid "Quit"
+msgstr "Keluar"
+
+msgid "Done"
+msgstr "Selesai"
+
+msgid "Hide"
+msgstr "Sembunyikan"
+
+msgid "Could not read the settings file, so nothing can be changed here: {}"
+msgstr "File pengaturan tidak bisa dibaca, jadi tidak ada yang bisa diubah di sini: {}"
+
+msgid "Done. If {} is open, close it completely, then open it again; while it runs it can undo this change."
+msgstr "Selesai. Kalau {} sedang terbuka, tutup sepenuhnya lalu buka lagi; selama masih berjalan, ia bisa membatalkan perubahan ini."
+
+msgid "{} steps"
+msgstr "{} langkah"
+
+msgid "Asks for {}. Tell the AI to run it."
+msgstr "Perlu diisi {}. Suruh AI menjalankannya."
+
+msgid "Ran {}"
+msgstr "Dijalankan {}"
+
+msgid "Stopped {}: {}"
+msgstr "Berhenti {}: {}"
+
+msgid "Running"
+msgstr "Berjalan"
+
+msgid "Run now"
+msgstr "Jalankan"
+
+msgid "Daily time"
+msgstr "Jam harian"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Skills"
+msgstr "Skill"
+
+msgid "Tasks Nuchdesk can repeat fast"
+msgstr "Tugas yang bisa diulang cepat oleh Nuchdesk"
+
+msgid "{} saved"
+msgstr "{} tersimpan"
+
+msgid "Record a task"
+msgstr "Rekam tugas"
+
+msgid "{} steps recorded"
+msgstr "{} langkah terekam"
+
+msgid "Name, like daily report"
+msgstr "Nama, misalnya laporan harian"
+
+msgid "What it does (helps the AI choose it)"
+msgstr "Kegunaannya (membantu AI memilihnya)"
+
+msgid "Save"
+msgstr "Simpan"
+
+msgid "Discard"
+msgstr "Buang"
+
+msgid "Daily skills run without an AI, when the computer is unlocked and not in use and Nuchdesk is in the tray."
+msgstr "Skill harian berjalan tanpa AI, saat komputer tidak terkunci dan tidak dipakai, dan Nuchdesk ada di tray."
+
+msgid "Recording · {} steps"
+msgstr "Merekam · {} langkah"
+
+msgid "Do the task as usual"
+msgstr "Kerjakan seperti biasa"
+
+msgid "Cancel"
+msgstr "Batal"
+
+msgid "Every day at"
+msgstr "Setiap hari jam"
+
+msgid "Runs every day at {}"
+msgstr "Berjalan setiap hari jam {}"
+
+msgid "Turn on"
+msgstr "Nyalakan"
+
+msgid "Turn off"
+msgstr "Matikan"
+
+msgid "Delete this skill?"
+msgstr "Hapus skill ini?"
+
+msgid "Show a task once: press Record, do it as usual, then press Done in the small popup."
+msgstr "Contohkan sekali: tekan Rekam, kerjakan seperti biasa, lalu tekan Selesai di popup kecil."
+
+msgid "Tasks Nuchdesk repeats quickly. The AI also saves and improves these as it works."
+msgstr "Tugas yang diulang Nuchdesk dengan cepat. AI juga menyimpan dan memperbaikinya sambil bekerja."
+
+msgid "Popup while the AI works"
+msgstr "Popup saat AI bekerja"
+
+msgid "When off, only the orange border shows. Ctrl+Alt+Shift+Backspace still stops the AI."
+msgstr "Kalau mati, hanya garis oranye yang tampil. Ctrl+Alt+Shift+Backspace tetap menghentikan AI."
+
+msgid "Always hide"
+msgstr "Selalu sembunyikan"
