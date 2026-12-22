@@ -249,7 +249,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     // A newer version: looked for now and every few hours, installed on a click.
     ui.set_updates_on(cfg.check_updates);
     {
-        let (weak, on) = (ui.as_weak(), cfg.check_updates && !setup);
+        let (weak, on) = (ui.as_weak(), cfg.check_updates);
         std::thread::spawn(move || {
             while on {
                 if let Ok(Some(tag)) = update::check(env!("CARGO_PKG_VERSION")) {

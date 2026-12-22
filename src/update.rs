@@ -49,9 +49,16 @@ pub fn check(current: &str) -> anyhow::Result<Option<String>> {
 /// Put `bytes` where `exe` is. A running program cannot be overwritten, but it
 /// can be moved aside; `clean_up` removes it on the next start.
 pub fn swap(exe: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    let (fresh, old) = (exe.with_extension("new"), exe.with_extension("old"));
+    let fresh = exe.with_extension("new");
     std::fs::write(&fresh, bytes)?;
-    let _ = std::fs::remove_file(&old);
+    // An earlier old copy may still be running: then take the next free name.
+    let old = (0..100)
+        .map(|n| old_name(exe, n))
+        .find(|p| {
+            let _ = std::fs::remove_file(p);
+            !p.exists()
+        })
+        .ok_or_else(|| anyhow::anyhow!("restart the computer and try again"))?;
     if exe.exists() {
         std::fs::rename(exe, &old)?;
     }
@@ -62,8 +69,15 @@ pub fn swap(exe: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn old_name(exe: &Path, n: u32) -> std::path::PathBuf {
+    exe.with_extension(if n == 0 { "old".to_string() } else { format!("old{n}") })
+}
+
+/// Remove the copies moved aside earlier that are no longer running.
 pub fn clean_up(exe: &Path) {
-    let _ = std::fs::remove_file(exe.with_extension("old"));
+    for n in 0..100 {
+        let _ = std::fs::remove_file(old_name(exe, n));
+    }
 }
 
 /// Download release `tag`, check it, and put it in place of `exe`.

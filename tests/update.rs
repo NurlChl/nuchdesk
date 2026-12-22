@@ -38,3 +38,21 @@ fn github_is_asked_for_the_latest_release() {
     let tag = nuchdesk::update::check("0.0.1").unwrap().expect("a release newer than 0.0.1");
     assert!(tag.starts_with('v'), "{tag}");
 }
+
+/// A program still running from an earlier swap cannot be removed or replaced.
+#[test]
+fn a_swap_works_while_the_previous_old_copy_is_in_use() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("nuchdesk.exe");
+    std::fs::write(&exe, "two").unwrap();
+    let old = dir.path().join("nuchdesk.old");
+    std::fs::write(&old, "one").unwrap();
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&old).unwrap();
+    swap(&exe, b"three").unwrap();
+    assert_eq!(std::fs::read_to_string(&exe).unwrap(), "three");
+    drop(held);
+    nuchdesk::update::clean_up(&exe);
+    let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["nuchdesk.exe"]);
+}
