@@ -21,6 +21,7 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
       - run: cargo test --locked
       - run: cargo build --release --locked --bin nuchdesk
+      - run: python scripts/check_imports.py target/release/nuchdesk.exe
       - name: Collect the files
         run: |
           mkdir dist

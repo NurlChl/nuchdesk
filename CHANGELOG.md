@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change tool names or settings.
 
+## 0.1.1
+
+- Fixed: Nuchdesk did not start on a PC without the Visual C++ runtime ("VCRUNTIME140.dll was not found"). It is now part of the exe.
+
 ## 0.1.0
 
 First public release, for 64-bit Windows.
