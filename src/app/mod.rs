@@ -3,6 +3,11 @@
 //! It is also the hub the MCP servers report to.
 
 use crate::config::{self, Config};
+use crate::core::habits::Habits;
+use crate::core::memory;
+use crate::core::pace::Pace;
+use crate::platform::windows::install;
+use crate::update;
 use crate::connect::{self, Env, Status, Target};
 use crate::hub::board::{Board, client_label};
 use crate::hub::pipe::{HubServer, hub_pipe_name};
@@ -26,6 +31,7 @@ slint::include_modules!();
 const REFRESH: Duration = Duration::from_millis(200);
 const SLOW_REFRESH: Duration = Duration::from_secs(2);
 const RECENT_ROWS: usize = 6;
+const UPDATE_EVERY: Duration = Duration::from_secs(6 * 3600);
 
 fn split_list(s: &str) -> Vec<String> {
     s.split([',', ';', '\n']).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
@@ -33,10 +39,14 @@ fn split_list(s: &str) -> Vec<String> {
 
 /// Windows display language → bundled translation ("id" or English).
 /// NUCHDESK_LANG ("en", "id") overrides it.
-fn pick_language() {
+fn indonesian() -> bool {
     // Primary language id 0x21 = Indonesian.
     let system = || unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff == 0x21;
-    if std::env::var("NUCHDESK_LANG").map_or_else(|_| system(), |l| l == "id") {
+    std::env::var("NUCHDESK_LANG").map_or_else(|_| system(), |l| l == "id")
+}
+
+fn pick_language() {
+    if indonesian() {
         let _ = slint::select_bundled_translation("id");
     }
 }
@@ -134,8 +144,15 @@ fn app_rows(env: &Env, exe: &Path, clients: &[String]) -> Vec<AiApp> {
 pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<()> {
     crate::platform::windows::set_dpi_awareness();
     // One app per user session: a second launch asks the first to show itself.
-    let show_name = HSTRING::from(scoped(r"Local\Nuchdesk.Show"));
-    let mutex_name = HSTRING::from(scoped(r"Local\Nuchdesk.App"));
+    // A downloaded copy offers to install itself, even while another runs.
+    // Debug builds (the tests) only when asked.
+    let setup = std::env::var_os("NUCHDESK_SETUP").is_some()
+        || (!cfg!(debug_assertions)
+            && !start_in_tray
+            && std::env::current_exe().is_ok_and(|now| install::installed_exe().is_none_or(|i| !i.as_os_str().eq_ignore_ascii_case(now.as_os_str()))));
+    let (show, app) = if setup { (r"Local\Nuchdesk.ShowSetup", r"Local\Nuchdesk.Setup") } else { (r"Local\Nuchdesk.Show", r"Local\Nuchdesk.App") };
+    let show_name = HSTRING::from(scoped(show));
+    let mutex_name = HSTRING::from(scoped(app));
     let _mutex = unsafe { CreateMutexW(None, true, &mutex_name)? };
     if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
         // We were just started by the user (so we may take the foreground);
@@ -195,6 +212,9 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     ui.set_log_on(cfg.log);
     ui.set_popup_on(cfg.popup);
     ui.set_autostart_on(autostart::enabled());
+    ui.set_lock_on(cfg.lock_input);
+    ui.set_pictures_on(cfg.pictures);
+    ui.set_ask_first(cfg.ask_first);
     {
         let weak = ui.as_weak();
         ui.on_save_settings(move || {
@@ -206,6 +226,10 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
                 allow_apps: split_list(&ui.get_allow_apps()),
                 log: ui.get_log_on(),
                 popup: ui.get_popup_on(),
+                lock_input: ui.get_lock_on(),
+                pictures: ui.get_pictures_on(),
+                ask_first: ui.get_ask_first(),
+                check_updates: ui.get_updates_on(),
             };
             let mut err = String::new();
             if let (Some(p), false) = (&cfg_path, autostart_only) {
@@ -222,6 +246,20 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
         });
     }
 
+    // A newer version: looked for now and every few hours, installed on a click.
+    ui.set_updates_on(cfg.check_updates);
+    {
+        let (weak, on) = (ui.as_weak(), cfg.check_updates && !setup);
+        std::thread::spawn(move || {
+            while on {
+                if let Ok(Some(tag)) = update::check(env!("CARGO_PKG_VERSION")) {
+                    let _ = weak.upgrade_in_event_loop(move |ui| ui.set_update_tag(tag.into()));
+                }
+                std::thread::sleep(UPDATE_EVERY);
+            }
+        });
+    }
+
     // Buttons.
     {
         let s = shared.clone();
@@ -233,6 +271,101 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     }
     let env = Env::from_system();
     let exe = std::env::current_exe()?;
+    update::clean_up(&exe);
+    let this_exe = exe.clone();
+    install::note_version(env!("CARGO_PKG_VERSION"));
+    ui.set_installed(install::installed());
+    ui.set_setup(setup);
+    ui.set_setup_folder(install::default_folder().display().to_string().into());
+    let relaunch: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>> = Default::default();
+    {
+        let weak = ui.as_weak();
+        ui.on_install(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_install_error("".into());
+            ui.set_setup(true);
+        });
+        let weak = ui.as_weak();
+        ui.on_choose_folder(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let title = if indonesian() { "Pilih folder untuk memasang Nuchdesk" } else { "Choose where to install Nuchdesk" };
+            if let Some(chosen) = install::pick_folder(title) {
+                ui.set_setup_folder(install::target_in(&chosen).display().to_string().into());
+            }
+        });
+        let weak = ui.as_weak();
+        ui.on_skip_setup(move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_setup(false);
+            }
+        });
+        let weak = ui.as_weak();
+        let moved = relaunch.clone();
+        ui.on_setup_install(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let autostarts = autostart::enabled();
+            match install::install(Some(Path::new(ui.get_setup_folder().as_str()))) {
+                Ok(exe) => {
+                    ui.set_install_error("".into());
+                    ui.set_installed(true);
+                    ui.set_setup(false);
+                    // Carry on from the installed copy, so Connect uses its path.
+                    if std::env::current_exe().is_ok_and(|now| now != exe) {
+                        if autostarts {
+                            let _ = autostart::set_exe(&exe);
+                        }
+                        *moved.borrow_mut() = Some(exe);
+                        let _ = slint::quit_event_loop();
+                    }
+                }
+                Err(e) => ui.set_install_error(e.to_string().into()),
+            }
+        });
+        let weak = ui.as_weak();
+        ui.on_uninstall(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let r = install::uninstall();
+            ui.set_install_error(r.err().map(|e| e.to_string()).unwrap_or_default().into());
+            ui.set_installed(install::installed());
+            ui.set_autostart_on(autostart::enabled());
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        let exe = exe.clone();
+        ui.on_update(move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let tag = ui.get_update_tag().to_string();
+            ui.set_updating(true);
+            ui.set_install_error("".into());
+            let (exe, weak) = (exe.clone(), weak.clone());
+            std::thread::spawn(move || {
+                let r = update::apply(&tag, &exe).map_err(|e| e.to_string());
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_updating(false);
+                    match r {
+                        // The window loop ends and the new program starts.
+                        Ok(()) => {
+                            ui.set_restart(true);
+                            let _ = slint::quit_event_loop();
+                        }
+                        Err(e) => ui.set_install_error(e.into()),
+                    }
+                });
+            });
+        });
+    }
+    let setup = serde_json::json!({ "mcpServers": { "nuchdesk": { "command": exe } } });
+    let setup = serde_json::to_string_pretty(&setup)?;
+    ui.set_manual_setup(setup.as_str().into());
+    ui.on_copy_setup(move || {
+        let _ = crate::tools::util::set_clipboard(&setup);
+    });
+    ui.on_forget_memory(|| {
+        if let Some(d) = memory::dir() {
+            memory::forget(&d);
+        }
+    });
     {
         let weak = ui.as_weak();
         let (env, exe) = (env.clone(), exe.clone());
@@ -353,6 +486,22 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
             // Setting the same list again would drop what is being typed in it.
             let skills = (shown.as_ref() != Some(&skills)).then(|| shown.insert(skills).clone());
             let apps = app_rows(&env, &exe, &clients);
+            let dir = memory::dir();
+            let mut seen: Vec<SeenRow> = Vec::new();
+            let mut learned: Vec<LearnedRow> = Vec::new();
+            let mut repeated = 0;
+            if let Some(d) = &dir {
+                let now = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
+                let names: Vec<String> = clients.iter().filter(|c| client_label(c) != "Skill").map(|c| client_label(c)).collect();
+                memory::saw_clients(d, &names, &now);
+                seen = memory::clients(d).into_iter().map(|(name, at)| SeenRow { active: names.contains(&name), name: name.into(), at: at.into() }).collect();
+                learned = Pace::at(Some(d.join("pace.dat")))
+                    .learned()
+                    .into_iter()
+                    .map(|(app, ms, times)| LearnedRow { app: app.into(), ms: ms as i32, times: times as i32 })
+                    .collect();
+                repeated = Habits::at(Some(d.join("habits.dat"))).repeated() as i32;
+            }
             let recent: Option<Vec<RecentItem>> = match (&log_path, board_recent) {
                 (Some(p), false) => Some(
                     crate::core::log::recent(p, RECENT_ROWS).into_iter().map(|r| RecentItem { time: r.time.into(), text: r.text.into() }).collect(),
@@ -362,6 +511,9 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
             if weak
                 .upgrade_in_event_loop(move |ui| {
                     ui.set_apps(ModelRc::new(VecModel::from(apps)));
+                    ui.set_seen(ModelRc::new(VecModel::from(seen)));
+                    ui.set_learned(ModelRc::new(VecModel::from(learned)));
+                    ui.set_repeated(repeated);
                     if let Some(s) = skills {
                         ui.set_skills(ModelRc::new(VecModel::from(s)));
                     }
@@ -417,5 +569,11 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     }
     slint::run_event_loop_until_quit()?;
     drop(tray);
+    // The new copy may only start once this one no longer counts as running.
+    let _ = unsafe { windows::Win32::Foundation::CloseHandle(_mutex) };
+    let next = relaunch.borrow().clone().or_else(|| ui.get_restart().then(|| this_exe));
+    if let Some(exe) = next.as_ref() {
+        std::process::Command::new(exe).arg("--app").spawn()?;
+    }
     Ok(())
 }

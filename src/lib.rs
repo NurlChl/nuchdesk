@@ -6,6 +6,7 @@ pub mod connect;
 pub mod core;
 pub mod hub;
 pub mod launch;
+pub mod update;
 pub mod platform;
 pub mod server;
 pub mod tools;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 const EXE: &str = r"C:\Users\Some User\Nuchdesk\nuchdesk.exe";
 
 fn env(root: &Path) -> Env {
-    Env { appdata: root.join("Roaming"), localappdata: root.join("Local"), home: root.join("home"), claude_cmd: None }
+    Env { appdata: root.join("Roaming"), localappdata: root.join("Local"), home: root.join("home"), ..Env::default() }
 }
 
 fn write(p: &Path, s: &str) {
@@ -163,4 +163,45 @@ fn close_claude_code_first_when_file_edited() {
     assert!(close_app_first(Target::ClaudeCode, &files));
     assert!(!close_app_first(Target::ClaudeCode, &[]), "the claude command did it");
     assert!(!close_app_first(Target::ClaudeDesktop, &files));
+}
+
+#[test]
+fn every_app_found_on_the_pc_gets_its_own_file_and_shape() {
+    let d = tempfile::tempdir().unwrap();
+    let e = env(d.path());
+    let gemini = e.home.join(".gemini").join("settings.json");
+    write(&gemini, r#"{"theme":"dark"}"#);
+    std::fs::create_dir_all(e.home.join(".cursor")).unwrap();
+    std::fs::create_dir_all(e.home.join(".codeium").join("windsurf")).unwrap();
+    std::fs::create_dir_all(e.home.join(".gemini").join("config")).unwrap();
+    std::fs::create_dir_all(e.appdata.join("Code").join("User")).unwrap();
+    for t in [Target::Cursor, Target::VsCode, Target::Gemini, Target::Antigravity, Target::Windsurf] {
+        assert_eq!(status(t, &e, Path::new(EXE)), Status::NotRegistered, "{t:?}");
+        connect(t, &e, Path::new(EXE)).unwrap();
+        assert_eq!(status(t, &e, Path::new(EXE)), Status::Registered, "{t:?}");
+    }
+    assert_eq!(json(&gemini)["theme"], "dark");
+    let code = json(&e.appdata.join("Code").join("User").join("mcp.json"));
+    assert_eq!(code["servers"]["nuchdesk"]["type"], "stdio");
+    assert_eq!(json(&e.home.join(".cursor").join("mcp.json"))["mcpServers"]["nuchdesk"]["command"], EXE);
+}
+
+#[test]
+fn apps_that_are_not_there_are_not_offered() {
+    let d = tempfile::tempdir().unwrap();
+    let e = env(d.path());
+    for t in Target::ALL {
+        assert_eq!(status(t, &e, Path::new(EXE)), Status::NotInstalled, "{t:?}");
+    }
+}
+
+#[test]
+fn hermes_yaml_is_read() {
+    let d = tempfile::tempdir().unwrap();
+    let e = Env { hermes_cmd: Some("hermes.exe".into()), ..env(d.path()) };
+    let f = e.localappdata.join("hermes").join("config.yaml");
+    write(&f, "model: x\nmcp_servers:\n  other:\n    command: a.exe\n");
+    assert_eq!(status(Target::Hermes, &e, Path::new(EXE)), Status::NotRegistered);
+    write(&f, &format!("mcp_servers:\n  nuchdesk:\n    command: {EXE}\n    enabled: true\nmodel: x\n"));
+    assert_eq!(status(Target::Hermes, &e, Path::new(EXE)), Status::Registered);
 }

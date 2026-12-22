@@ -2,6 +2,18 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change tool names or settings.
 
+## 0.2.0
+
+- New window with a sidebar: Home, Connectors, Skills, Routines, Memory and Settings.
+- One-click connect for Cursor, VS Code (Copilot), Gemini CLI, Antigravity, Windsurf and Hermes Agent, besides Claude Desktop, Claude Code and Codex. Apps set up by hand are listed once they connect.
+- A popup asks before risky actions (delete, send, pay, shell commands). **Auto** mode turns that off.
+- Your mouse and keyboard are ignored while the AI works (on by default). Ctrl+Alt+Shift+P pauses and resumes.
+- Option to send pictures to the AI with every reading.
+- Install from the app into a folder you choose, with Start menu and desktop shortcuts; or `--install [folder]` / `--uninstall`.
+- A downloaded `nuchdesk.exe` opens as an installer. The app shows **Update now** when a newer release is out, and checks the download against its checksum.
+- Only one status popup, however many AI sessions are at work.
+- Faster clicks and typing: Nuchdesk learns how quickly each app reacts.
+
 ## 0.1.2
 
 - New logo: two pointers, yours and the AI's, that form an N.

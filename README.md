@@ -14,7 +14,7 @@ Fast, light on tokens, no API key. One file.
 
 **[Download for Windows](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** · [Connect your AI](docs/connect.md) · [How it works](#how-it-works) · [Skills](#skills-the-second-time-is-faster) · [Safety](#safety) · [Questions](#questions)
 
-<img src="docs/images/app.png" width="860" alt="The Nuchdesk app: connected AI apps, saved skills with a daily run, and settings">
+<img src="docs/images/app.png" width="860" alt="The Nuchdesk app: a sidebar menu and one-click connectors for AI apps">
 
 </div>
 
@@ -33,27 +33,22 @@ Nuchdesk is an [MCP](https://modelcontextprotocol.io) server with a small deskto
 - **Text instead of screenshots.** The AI reads a window as a few short lines, and after each action only what changed. In [our comparison](#numbers) that took about 4 times fewer tokens than Windows-MCP.
 - **Whole tasks in one call.** Buttons are named by the text on them, so "open, click, type, save" is one request, not five rounds of look and click.
 - **It gets faster with use.** A task that worked can be kept as a [skill](#skills-the-second-time-is-faster) and replayed in one call, or every day with no AI at all.
-- **You stay in charge.** Touch the mouse and the AI stops. One shortcut stops everything.
+- **You stay in charge.** It asks before deleting or sending, your mouse cannot knock it off course, and one shortcut stops everything.
 - **Nothing to set up.** One 12 MB `.exe`, no runtime and no account.
 
 ## Install
 
 1. **[Download `nuchdesk.exe`](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** and move it somewhere permanent, such as `C:\Tools\Nuchdesk\`. Your AI app starts it from there, so not in Downloads.
-2. **Double-click it.** The file is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. You can [verify the download](SECURITY.md#check-a-download) first.
-3. Press **Connect** next to Claude Desktop, Claude Code or Codex, then **restart that app**. Another app? [See below](#works-with-the-ai-app-you-like).
+2. **Double-click it** and press **Install**. The file is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. You can [verify the download](SECURITY.md#check-a-download) first. You can change the folder; Nuchdesk is added to the Start menu and the desktop. When a new version is out, the app shows **Update now**.
+3. In **Connectors**, press **Connect** next to your AI app, then **restart that app**. Another app? [See below](#works-with-the-ai-app-you-like).
 4. **Ask for something**, for example: *"Open Calculator and work out 15% of 2,340."*
 
 ### Works with the AI app you like
 
 | App | Connect it |
 |---|---|
-| **Claude Desktop**, **Claude Code**, **Codex** | Press **Connect** in the Nuchdesk app |
-| **Cursor** | Add it to `mcp.json` · [steps](docs/connect.md#cursor) |
-| **VS Code** (GitHub Copilot) | **MCP: Add Server** · [steps](docs/connect.md#vs-code-with-github-copilot) |
-| **Gemini CLI** | `gemini mcp add --scope user nuchdesk "C:\Tools\Nuchdesk\nuchdesk.exe"` |
-| **Hermes Agent** | `hermes mcp add nuchdesk --command "C:\Tools\Nuchdesk\nuchdesk.exe"` |
+| **Claude Desktop**, **Claude Code**, **Codex**, **Cursor**, **VS Code** (Copilot), **Gemini CLI**, **Antigravity**, **Windsurf**, **Hermes Agent** | Press **Connect** in the Nuchdesk app |
 | **OpenClaw** | `openclaw mcp add nuchdesk --command "C:\Tools\Nuchdesk\nuchdesk.exe"` |
-| **Windsurf** | Add it to `mcp_config.json` · [steps](docs/connect.md#windsurf) |
 | **Any other app** with local (stdio) MCP servers | The path to `nuchdesk.exe` as the command, no arguments |
 
 **[Step-by-step guide for every app, and what to do if it does not connect →](docs/connect.md)**
@@ -68,7 +63,7 @@ With [Rust](https://rustup.rs) 1.96 or newer (MSVC toolchain): `cargo build --re
 <details>
 <summary>Uninstall</summary>
 
-Turn off **Start with Windows** in Settings, choose **Quit** in the tray, remove `nuchdesk` from your AI apps, then delete `nuchdesk.exe`, the `skills` folder beside it, `%APPDATA%\Nuchdesk` and `%LOCALAPPDATA%\Nuchdesk`.
+Press **Uninstall** in Settings (it removes the shortcuts), choose **Quit** in the tray, remove `nuchdesk` from your AI apps, then delete `nuchdesk.exe`, the `skills` folder beside it, `%APPDATA%\Nuchdesk` and `%LOCALAPPDATA%\Nuchdesk`.
 
 </details>
 
@@ -140,7 +135,8 @@ Every connected AI app shares the same skills. They are plain JSON files in the 
 An AI with a mouse deserves some rules:
 
 - **Emergency stop: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Backspace</kbd>**, from any app. Every AI session stays stopped until you press **Resume**.
-- **Your hands win.** Move the mouse or type, and the current steps stop.
+- **It asks first.** Before the AI deletes, sends, pays or runs a command, a popup waits for your yes; injected input cannot answer it. Switch to **Auto** on the Home page to let it run without asking. It goes by the names on buttons and by delete keys, so it can miss some: it is a safety net, not a guarantee.
+- **No bumping the wheel.** While the AI works, your mouse and keyboard are ignored. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> pauses and gives them back; the same keys resume. Turn the lock off in Settings, and touching the mouse stops the current steps instead.
 - **You can see it working.** An orange border marks the screen, and a small popup shows each step with **Pause** and **Stop**. The popup can be hidden for good; the border stays.
 - **Block apps** in Settings, such as your password manager or bank. The AI cannot read or control them, and they are blacked out in screenshots.
 - **Password fields are never read.**
@@ -174,9 +170,11 @@ Token counts are estimates. The method, every step (including the one where Wind
 
 **Does it cost anything?** Nuchdesk is free and open source. You need an AI app that can use local MCP servers; its own plan and limits apply.
 
-**Does it send data anywhere?** Nuchdesk has no telemetry and no account. It answers the AI app that started it, and goes online only when the AI uses `web` with a URL.
+**Does it send data anywhere?** Nuchdesk has no telemetry and no account. It answers the AI app that started it. It goes online when the AI uses `web` with a URL, and the app asks GitHub for new versions (you can turn that off in Settings).
 
-**Can I keep using the PC meanwhile?** There is one mouse and one keyboard, so you take turns. If you touch them, the AI stops.
+**Can I keep using the PC meanwhile?** There is one mouse and one keyboard, so you take turns. Pause with Ctrl+Alt+Shift+P.
+
+**Can the AI see pictures?** Turn on **Send pictures to the AI** in Settings for tasks that must be checked by eye. It is slower and costs more tokens, so it is off by default.
 
 **Why can't it control some windows?** Windows does not let normal programs control apps that run as administrator. Nuchdesk tells the AI so.
 

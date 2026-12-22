@@ -6,16 +6,13 @@ The examples use `C:\Tools\Nuchdesk\nuchdesk.exe`. **Replace it with your own pa
 
 | App | How |
 |---|---|
-| [Claude Desktop](#claude-desktop), [Claude Code](#claude-code), [Codex](#codex) | One click in the Nuchdesk app |
-| [Cursor](#cursor) | Edit `mcp.json` |
-| [VS Code with GitHub Copilot](#vs-code-with-github-copilot) | Guided, or edit a file |
-| [Gemini CLI](#gemini-cli) | One command |
-| [Hermes Agent](#hermes-agent) | One command |
+| [Claude Desktop](#claude-desktop), [Claude Code](#claude-code), [Codex](#codex), [Cursor](#cursor), [VS Code](#vs-code-with-github-copilot), [Gemini CLI](#gemini-cli), Antigravity, [Windsurf](#windsurf), [Hermes Agent](#hermes-agent) | One click in **Connectors** (by hand below) |
 | [OpenClaw](#openclaw) | One command |
-| [Windsurf](#windsurf) | Edit `mcp_config.json` |
 | [Anything else](#any-other-app) | Usually the same JSON |
 
-> The steps for apps without a **Connect** button follow each app's own documentation (December 2026). Apps change; if a step no longer fits, please [tell us](https://github.com/NurlChl/nuchdesk/issues/new/choose).
+An app appears under **Connectors** only if Nuchdesk finds its settings on this PC. After any setup, one-click or by hand, it is listed under **Has connected to Nuchdesk** once it starts.
+
+> The steps below follow each app's own documentation (December 2026). Apps change; if a step no longer fits, please [tell us](https://github.com/NurlChl/nuchdesk/issues/new/choose).
 
 **Editing a JSON file?** Write every `\` in the path as `\\`. If the file already has an `mcpServers` part, add only the `"nuchdesk": { ... }` entry inside it and keep the others.
 

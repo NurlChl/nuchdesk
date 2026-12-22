@@ -38,6 +38,10 @@ fn with_clipboard<T>(mut f: impl FnMut(&mut arboard::Clipboard) -> Result<T, arb
     anyhow::bail!("the clipboard is busy (another app holds it, or the screen is locked); try again in a moment")
 }
 
+pub fn set_clipboard(text: &str) -> anyhow::Result<()> {
+    with_clipboard(|cb| cb.set_text(text.to_string()))
+}
+
 pub fn run(args: UtilArgs) -> anyhow::Result<String> {
     match args.op {
         UtilOp::Getclip => with_clipboard(|cb| match cb.get_text() {

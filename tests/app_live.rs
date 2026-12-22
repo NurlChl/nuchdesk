@@ -130,6 +130,7 @@ fn connect_buttons_present() {
     let pid = app.child.id();
     assert!(wait_for(Duration::from_secs(8), || !app_windows(&mut c, pid).is_empty()));
     let id = app_windows(&mut c, pid)[0].split(' ').next().unwrap().to_string();
+    c.call_text("act", json!({"win": id, "steps": [{"click": {"target": "Connectors"}}]}));
     let mut text = String::new();
     let found = wait_for(Duration::from_secs(5), || {
         text = c.call_text("look", json!({"win": id}));
@@ -334,12 +335,15 @@ fn unreadable_settings_not_overwritten() {
         let t = c.call_text("look", json!({"win": id, "find": word}));
         t.lines().find(|l| l.contains(needle)).and_then(|l| l.split(' ').next()).unwrap_or_else(|| panic!("{needle} not in:\n{t}")).to_string()
     };
+    // Settings sits at the bottom: keep the whole window on screen.
+    c.call_text("app", json!({"op": "max", "win": id}));
+    std::thread::sleep(Duration::from_millis(500));
     let gear = el(&mut c, "button \"Settings\"");
     c.call_text("act", json!({"win": id, "steps": [{"click": {"target": gear}}]}));
     std::thread::sleep(Duration::from_millis(500));
     let page = c.call_text("look", json!({"win": id}));
     assert!(page.contains("Could not read"), "no load error shown:\n{page}");
-    let sw = el(&mut c, "Action log");
+    let sw = el(&mut c, "Popup while the AI works");
     c.call_text("act", json!({"win": id, "steps": [{"click": {"target": sw}}]}));
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(std::fs::read_to_string(&cfg).unwrap(), original);

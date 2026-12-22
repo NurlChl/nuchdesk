@@ -92,6 +92,20 @@ pub fn client_label(name: &str) -> String {
         "Skill".into()
     } else if n.starts_with("codex") {
         "Codex".into()
+    } else if n.starts_with("cursor") {
+        "Cursor".into()
+    } else if n.contains("visual studio code") || n.starts_with("github-copilot") {
+        "VS Code (Copilot)".into()
+    } else if n.starts_with("gemini") {
+        "Gemini CLI".into()
+    } else if n.starts_with("antigravity") {
+        "Antigravity".into()
+    } else if n.starts_with("windsurf") {
+        "Windsurf".into()
+    } else if n.starts_with("hermes") {
+        "Hermes Agent".into()
+    } else if n.starts_with("openclaw") {
+        "OpenClaw".into()
     } else {
         name.into()
     }

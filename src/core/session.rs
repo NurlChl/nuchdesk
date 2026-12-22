@@ -18,6 +18,8 @@ pub struct Session {
     /// The app the last of those steps was for.
     pub history_win: Option<String>,
     pub ocr: super::pixels::Cache,
+    /// How quickly each app reacts.
+    pub pace: super::pace::Pace,
     /// The screen area the last `act` changed, for `shot changed=true`.
     pub changed: Option<super::model::Rect>,
 }

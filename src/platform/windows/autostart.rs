@@ -41,6 +41,11 @@ pub fn set(on: bool) -> anyhow::Result<()> {
     set_at(RUN_KEY, NAME, on.then_some(exe.as_path()))
 }
 
+/// Point an existing start-with-Windows entry at another copy.
+pub fn set_exe(exe: &Path) -> anyhow::Result<()> {
+    set_at(RUN_KEY, NAME, Some(exe))
+}
+
 /// For tests only: remove a scratch key under HKCU\Software\NuchdeskTest*.
 pub fn delete_key(key: &str) {
     if key.starts_with(r"Software\NuchdeskTest") {

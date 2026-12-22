@@ -29,8 +29,17 @@ impl Client {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_nuchdesk"));
         cmd.env("NUCHDESK_SKILLS", skills_dir());
         cmd.env("NUCHDESK_LOGS", skills_dir());
+        cmd.env("NUCHDESK_TEST_OWN_WINDOWS", "1");
         if !instance.is_empty() {
             cmd.env("NUCHDESK_INSTANCE", instance);
+        }
+        // Unless the test says otherwise: never lock the user's input or stop
+        // to ask while tests run.
+        if !args.contains(&"--config") {
+            let cfg = skills_dir().join("test-config.toml");
+            std::fs::create_dir_all(skills_dir()).unwrap();
+            std::fs::write(&cfg, "lock_input = false\nask_first = false\n").unwrap();
+            cmd.arg("--config").arg(cfg);
         }
         let mut child = cmd
             .args(args)

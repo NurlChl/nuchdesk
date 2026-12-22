@@ -226,3 +226,156 @@ msgstr "Kalau mati, hanya garis oranye yang tampil. Ctrl+Alt+Shift+Backspace tet
 
 msgid "Always hide"
 msgstr "Selalu sembunyikan"
+
+msgid "Home"
+msgstr "Beranda"
+
+msgid "Connectors"
+msgstr "Koneksi"
+
+msgid "Routines"
+msgstr "Rutinitas"
+
+msgid "Memory"
+msgstr "Memori"
+
+msgid "Ready"
+msgstr "Siap"
+
+msgid "Ready · connect an AI app in Connectors"
+msgstr "Siap · hubungkan aplikasi AI di menu Koneksi"
+
+msgid "Add Nuchdesk to the Start menu and desktop"
+msgstr "Tambahkan Nuchdesk ke menu Start dan desktop"
+
+msgid "Install"
+msgstr "Pasang"
+
+msgid "Uninstall"
+msgstr "Copot pemasangan"
+
+msgid "Mode for new actions"
+msgstr "Mode untuk tindakan"
+
+msgid "Ask first"
+msgstr "Tanya dulu"
+
+msgid "Auto"
+msgstr "Otomatis"
+
+msgid "A popup asks you before the AI deletes, sends, pays or runs a command."
+msgstr "Muncul popup konfirmasi sebelum AI menghapus, mengirim, membayar, atau menjalankan perintah."
+
+msgid "The AI does everything without asking, including deleting."
+msgstr "AI mengerjakan semuanya tanpa bertanya, termasuk menghapus."
+
+msgid "Connect an AI app once; it then controls this computer through Nuchdesk."
+msgstr "Cukup hubungkan sekali; setelah itu aplikasi AI mengendalikan komputer lewat Nuchdesk."
+
+msgid "One click"
+msgstr "Sekali klik"
+
+msgid "Has connected to Nuchdesk"
+msgstr "Pernah tersambung ke Nuchdesk"
+
+msgid "No AI app has connected yet. Apps you set up by hand appear here too."
+msgstr "Belum ada aplikasi AI yang tersambung. Yang kamu atur manual juga muncul di sini."
+
+msgid "Other AI apps"
+msgstr "Aplikasi AI lain"
+
+msgid "In the app, add an MCP server of type stdio with this setup, then restart it."
+msgstr "Di aplikasinya, tambahkan server MCP jenis stdio dengan pengaturan ini, lalu mulai ulang."
+
+msgid "Copy"
+msgstr "Salin"
+
+msgid "Copied"
+msgstr "Tersalin"
+
+msgid "Not scheduled"
+msgstr "Belum dijadwalkan"
+
+msgid "Save or record a skill first, then give it a time here."
+msgstr "Simpan atau rekam skill dulu, lalu atur jamnya di sini."
+
+msgid "What Nuchdesk has learned on this computer. Only app names, counts and times are kept."
+msgstr "Yang sudah dipelajari Nuchdesk di komputer ini. Hanya nama aplikasi, jumlah, dan waktu yang disimpan."
+
+msgid "{} saved skills · {} repeated tasks"
+msgstr "{} skill tersimpan · {} tugas berulang"
+
+msgid "How fast each app reacts"
+msgstr "Kecepatan reaksi tiap aplikasi"
+
+msgid "waits {} ms · seen {} times"
+msgstr "menunggu {} ms · diamati {} kali"
+
+msgid "Press again to forget"
+msgstr "Tekan lagi untuk melupakan"
+
+msgid "Forget what was learned"
+msgstr "Lupakan yang dipelajari"
+
+msgid "While the AI works"
+msgstr "Saat AI bekerja"
+
+msgid "Ask before risky actions"
+msgstr "Tanya sebelum tindakan berisiko"
+
+msgid "Off is auto mode. Takes effect at once."
+msgstr "Dimatikan = mode otomatis. Langsung berlaku."
+
+msgid "Lock mouse and keyboard"
+msgstr "Kunci mouse dan keyboard"
+
+msgid "Your input is ignored until the task is done. Ctrl+Alt+Shift+P pauses, Ctrl+Alt+Shift+Backspace stops."
+msgstr "Input kamu diabaikan sampai tugas selesai. Ctrl+Alt+Shift+P menjeda, Ctrl+Alt+Shift+Backspace menghentikan."
+
+msgid "Send pictures to the AI"
+msgstr "Kirim gambar ke AI"
+
+msgid "For tasks that must be checked by eye. Slower and uses more tokens."
+msgstr "Untuk tugas yang harus dicek secara visual. Lebih lambat dan boros token."
+
+msgid "Permissions"
+msgstr "Izin"
+
+msgid "This app"
+msgstr "Aplikasi ini"
+
+msgid "Installed: in the Start menu and on the desktop"
+msgstr "Terpasang: ada di menu Start dan desktop"
+
+msgid "Not installed yet"
+msgstr "Belum dipasang"
+
+msgid "+P pauses"
+msgstr "+P jeda"
+
+msgid "Install Nuchdesk"
+msgstr "Pasang Nuchdesk"
+
+msgid "It goes into the folder below, with shortcuts in the Start menu and on the desktop."
+msgstr "Dipasang ke folder di bawah ini, dengan shortcut di menu Start dan desktop."
+
+msgid "Change"
+msgstr "Ubah"
+
+msgid "Use without installing"
+msgstr "Pakai tanpa memasang"
+
+msgid "Nuchdesk {} is available"
+msgstr "Nuchdesk {} sudah tersedia"
+
+msgid "Updating"
+msgstr "Memperbarui"
+
+msgid "Update now"
+msgstr "Perbarui sekarang"
+
+msgid "Check for updates"
+msgstr "Cek pembaruan"
+
+msgid "Asks GitHub for the newest version. Nothing about you is sent."
+msgstr "Bertanya ke GitHub versi terbaru. Tidak ada data tentang kamu yang dikirim."

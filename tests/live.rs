@@ -266,8 +266,10 @@ fn hotkey_and_stop_reach_every_instance() {
     assert!(out.starts_with("stopped at 1/2: stopped by user"), "{out}");
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert!(a.call_text("status", json!({})).contains("mode: stopped"), "A not stopped");
-    // Resume in A's popup resumes B too.
-    click_popup_right_button(a.pid());
+    // One popup for both sessions; Resume there resumes both.
+    let owners: Vec<u32> = [a.pid(), b.pid()].into_iter().filter(|p| visible_windows_of_class("NuchdeskPopup", *p) == 1).collect();
+    assert_eq!(owners.len(), 1, "exactly one popup on screen");
+    click_popup_right_button(owners[0]);
     std::thread::sleep(std::time::Duration::from_millis(400));
     assert!(a.call_text("status", json!({})).contains("mode: idle"), "A not resumed");
     assert!(b.call_text("status", json!({})).contains("mode: idle"), "B not resumed");

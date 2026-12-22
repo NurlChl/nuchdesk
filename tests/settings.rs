@@ -8,7 +8,7 @@ fn save_keeps_comments() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("config.toml");
     std::fs::write(&p, "# mine\nenable_system = false # careful\nextra = 1\n").unwrap();
-    let cfg = Config { enable_system: true, deny_apps: vec!["KeePass.exe".into()], allow_apps: vec![], log: false, popup: false };
+    let cfg = Config { enable_system: true, deny_apps: vec!["KeePass.exe".into()], allow_apps: vec![], log: false, popup: false, ..Config::default() };
     save(&p, &cfg).unwrap();
     let text = std::fs::read_to_string(&p).unwrap();
     assert!(text.contains("# mine") && text.contains("extra = 1"), "{text}");

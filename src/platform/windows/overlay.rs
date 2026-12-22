@@ -11,11 +11,12 @@ use crate::core::model::Rect;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, COLORREF, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::System::Threading::CreateEventW;
 use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::w;
+use windows::core::{HSTRING, w};
 
 static CTL: OnceLock<Arc<Control>> = OnceLock::new();
 static SCALE: AtomicI32 = AtomicI32::new(100);
@@ -38,6 +39,7 @@ pub const POPUP_W: i32 = 330;
 pub const POPUP_H: i32 = 76;
 const HIDE_AFTER: Duration = Duration::from_secs(3);
 const THEME_EVERY: Duration = Duration::from_secs(2);
+const POPUP_OWNER: &str = r"Local\Nuchdesk.PopupOwner";
 
 /// The user chose never to see the popup; the border stays.
 pub static ALWAYS_HIDDEN: AtomicBool = AtomicBool::new(false);
@@ -293,6 +295,8 @@ pub struct Overlay {
     idle_since: Option<Instant>,
     theme_checked: Option<Instant>,
     refused: u64,
+    /// Held while this session is the one that shows the popup.
+    claim: Option<HANDLE>,
 }
 
 impl Overlay {
@@ -300,7 +304,7 @@ impl Overlay {
         let _ = CTL.set(ctl.clone());
         LIGHT.store(theme::is_light(), Ordering::Relaxed);
         register(w!("NuchdeskPopup"), Some(popup_proc), theme::palette(true).bg);
-        Overlay { ctl, popup: None, border: Border::new(), last: None, idle_since: None, theme_checked: None, refused: 0 }
+        Overlay { ctl, popup: None, border: Border::new(), last: None, idle_since: None, theme_checked: None, refused: 0, claim: None }
     }
 
     /// Called every 100 ms on the guard thread. `suppressed`: the app shows
@@ -310,6 +314,7 @@ impl Overlay {
         if suppressed {
             self.last = Some(st);
             self.idle_since = None;
+            self.release();
             self.show_popup(false, false);
             self.border.show(false);
             return;
@@ -331,12 +336,37 @@ impl Overlay {
         if st.mode == Mode::Idle && !was_idle {
             self.idle_since = Some(Instant::now());
         }
-        let shown = (st.mode != Mode::Idle || self.idle_since.is_some_and(|t| t.elapsed() < HIDE_AFTER)) && !DISMISSED.load(Ordering::Relaxed);
-        let shown = shown && !ALWAYS_HIDDEN.load(Ordering::Relaxed);
+        let active = st.mode != Mode::Idle || self.idle_since.is_some_and(|t| t.elapsed() < HIDE_AFTER);
+        // One popup on screen, however many sessions are at work. The one that
+        // shows it keeps the place even while hidden with ×.
+        let mine = if active && !ALWAYS_HIDDEN.load(Ordering::Relaxed) { self.claim() } else { self.release() };
+        let shown = mine && !DISMISSED.load(Ordering::Relaxed);
         let working = matches!(st.mode, Mode::Working | Mode::Paused);
         self.last = Some(st);
         self.show_popup(shown, changed);
         self.border.show(working);
+    }
+
+    fn claim(&mut self) -> bool {
+        if self.claim.is_none() {
+            let name = HSTRING::from(crate::hub::scoped(POPUP_OWNER));
+            if let Ok(h) = unsafe { CreateEventW(None, true, false, &name) } {
+                if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+                    let _ = unsafe { CloseHandle(h) };
+                } else {
+                    self.claim = Some(h);
+                }
+            }
+        }
+        self.claim.is_some()
+    }
+
+    /// Give the place up. Windows does it too if this process dies.
+    fn release(&mut self) -> bool {
+        if let Some(h) = self.claim.take() {
+            let _ = unsafe { CloseHandle(h) };
+        }
+        false
     }
 
     fn show_popup(&mut self, shown: bool, changed: bool) {

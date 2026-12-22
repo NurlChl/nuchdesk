@@ -18,9 +18,11 @@ Usage:
   nuchdesk --config <file>  use this config file instead of %APPDATA%\\Nuchdesk\\config.toml
   nuchdesk --run <skill> [name=value ...]
                             replay a saved skill without an AI
+  nuchdesk --install [folder]
+                            add to the Start menu and desktop; --uninstall removes it
   nuchdesk --help           this text
 
-Emergency stop while the AI works: Ctrl+Alt+Shift+Backspace.";
+While the AI works: Ctrl+Alt+Shift+P pauses, Ctrl+Alt+Shift+Backspace stops.";
 
 fn print_config() {
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
@@ -57,9 +59,26 @@ async fn main() -> anyhow::Result<()> {
             return Ok(());
         }
         Launch::App => return nuchdesk::app::run(config_path, choice.tray),
+        #[cfg(windows)]
+        Launch::Install => {
+            nuchdesk::launch::attach_parent_console();
+            println!("installed: {}", nuchdesk::platform::windows::install::install(choice.dir.as_deref())?.display());
+            return Ok(());
+        }
+        #[cfg(windows)]
+        Launch::Uninstall => {
+            nuchdesk::launch::attach_parent_console();
+            nuchdesk::platform::windows::install::uninstall()?;
+            println!("uninstalled");
+            return Ok(());
+        }
+        #[cfg(not(windows))]
+        Launch::Install | Launch::Uninstall => anyhow::bail!("Windows only"),
         Launch::Mcp | Launch::Run => {}
     }
     let cfg = config::load(config_path.as_deref())?;
+    #[cfg(windows)]
+    nuchdesk::platform::windows::guard::LOCK_INPUT.store(cfg.lock_input, std::sync::atomic::Ordering::Relaxed);
     #[cfg(windows)]
     nuchdesk::platform::windows::overlay::ALWAYS_HIDDEN.store(!cfg.popup, std::sync::atomic::Ordering::Relaxed);
 
@@ -71,7 +90,8 @@ async fn main() -> anyhow::Result<()> {
 
     let ctl = nuchdesk::core::control::Control::new();
     let log = nuchdesk::core::log::ActionLog::open(cfg.log);
-    let server = Nuchdesk::new(desk, cfg, ctl.clone(), log);
+    let mut server = Nuchdesk::new(desk, cfg, ctl.clone(), log);
+    server.watch_settings(config_path.clone().or_else(config::default_path));
     #[cfg(windows)]
     {
         use nuchdesk::hub::{link::HubLink, pipe::hub_pipe_name, proto::ToApp};

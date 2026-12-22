@@ -44,6 +44,12 @@ impl Habits {
         Habits { path: super::skills::Store::open().map(|s| s.dir().join("habits.dat")) }
     }
 
+    /// Tasks done more than once.
+    pub fn repeated(&self) -> usize {
+        let all: BTreeMap<String, u32> = self.path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        all.values().filter(|n| **n > 1).count()
+    }
+
     /// Count this sequence. Returns how often it has now been done.
     pub fn note(&self, steps: &[Step]) -> u32 {
         let (Some(path), Some(sig)) = (&self.path, signature(steps)) else { return 0 };

@@ -11,6 +11,8 @@ pub enum Launch {
     PrintConfig,
     /// Run a saved skill without an AI, then exit.
     Run,
+    Install,
+    Uninstall,
 }
 
 #[derive(Debug)]
@@ -22,6 +24,8 @@ pub struct Choice {
     /// With `Run`: the skill, and its name=value arguments.
     pub skill: String,
     pub args: std::collections::BTreeMap<String, String>,
+    /// With `Install`: the folder to install into.
+    pub dir: Option<PathBuf>,
 }
 
 pub fn choose(args: &[String], stdin_is_pipe: bool) -> anyhow::Result<Choice> {
@@ -29,12 +33,16 @@ pub fn choose(args: &[String], stdin_is_pipe: bool) -> anyhow::Result<Choice> {
     let mut config = None;
     let mut tray = false;
     let mut skill = String::new();
+    let mut dir = None;
     let mut values = std::collections::BTreeMap::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--help" | "-h" => forced = Some(Launch::Help),
             "--print-config" => forced = Some(Launch::PrintConfig),
+            "--install" => forced = Some(Launch::Install),
+            "--uninstall" => forced = Some(Launch::Uninstall),
+            other if forced == Some(Launch::Install) && !other.starts_with("--") => dir = Some(PathBuf::from(other)),
             "--app" => forced = forced.or(Some(Launch::App)),
             "--mcp" => forced = forced.or(Some(Launch::Mcp)),
             "--tray" => {
@@ -60,7 +68,7 @@ pub fn choose(args: &[String], stdin_is_pipe: bool) -> anyhow::Result<Choice> {
         }
     }
     let launch = forced.unwrap_or(if stdin_is_pipe { Launch::Mcp } else { Launch::App });
-    Ok(Choice { launch, config, tray, skill, args: values })
+    Ok(Choice { launch, config, tray, skill, args: values, dir })
 }
 
 /// True when something (an AI app) is feeding us through a pipe.

@@ -2,7 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -56,7 +56,14 @@ pub struct Control {
     /// Batches refused because Nuchdesk was stopped (so a hidden popup can
     /// come back and offer Resume).
     refused: std::sync::atomic::AtomicU64,
+    /// Since when the AI has been at work without a real gap, and when its last batch ended.
+    worked: Mutex<(Option<Instant>, Option<Instant>)>,
 }
+
+/// The AI thinks between batches: the user's input stays ignored this long.
+pub const LOCK_GRACE: Duration = Duration::from_secs(6);
+/// Whatever happens, input comes back after this long.
+pub const LOCK_LIMIT: Duration = Duration::from_secs(600);
 
 impl Control {
     pub fn new() -> Arc<Control> {
@@ -68,6 +75,7 @@ impl Control {
             user_input: AtomicBool::new(false),
             step: Mutex::new(String::new()),
             refused: std::sync::atomic::AtomicU64::new(0),
+            worked: Mutex::new((None, None)),
         })
     }
 
@@ -110,6 +118,13 @@ impl Control {
             return Err(Abort::Stopped);
         }
         self.user_input.store(false, Ordering::SeqCst);
+        {
+            let mut w = self.worked.lock().unwrap();
+            if w.0.is_none() || w.1.is_some_and(|end| end.elapsed() >= LOCK_GRACE) {
+                w.0 = Some(Instant::now());
+            }
+            w.1 = None;
+        }
         self.busy.store(true, Ordering::SeqCst);
         let _ = self.mode.compare_exchange(IDLE, WORKING, Ordering::SeqCst, Ordering::SeqCst);
         Ok(())
@@ -128,8 +143,24 @@ impl Control {
 
     pub fn end(&self) {
         self.busy.store(false, Ordering::SeqCst);
+        self.worked.lock().unwrap().1 = Some(Instant::now());
         *self.progress.lock().unwrap() = (0, 0);
         let _ = self.mode.compare_exchange(WORKING, IDLE, Ordering::SeqCst, Ordering::SeqCst);
+    }
+
+    /// Whether the AI is in the middle of a task, so the user's input is to be
+    /// ignored. Never while paused or stopped.
+    pub fn locks_input(&self) -> bool {
+        if self.held() || self.mode() == Mode::Stopped {
+            return false;
+        }
+        let (since, ended) = *self.worked.lock().unwrap();
+        since.is_some_and(|s| s.elapsed() < LOCK_LIMIT) && ended.is_none_or(|e| e.elapsed() < LOCK_GRACE)
+    }
+
+    /// Clicks and keys used to answer a question are not taking over.
+    pub fn forgive_input(&self) {
+        self.user_input.store(false, Ordering::SeqCst);
     }
 
     pub fn set_step(&self, desc: String) {

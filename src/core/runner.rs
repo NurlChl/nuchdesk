@@ -1,6 +1,7 @@
 //! Runs the steps of one `act` call against a `Desktop`, with every safety check.
 
 use super::control::Control;
+use super::danger;
 use super::diff::diff;
 use super::find::{by_name, is_elem_id, is_win_id, name_of};
 use super::format::{TreeOpts, prune, tree_text};
@@ -19,9 +20,10 @@ const DEFAULT_SETTLE_MS: u64 = 1500;
 /// Pause between comparing frames; reading one already waits for the next refresh (~16 ms).
 const POLL: Duration = Duration::from_millis(4);
 /// Rested: nothing moved for this long after something did...
-const STILL: Duration = Duration::from_millis(80);
-/// ...or for this long when nothing has moved at all.
-const NO_REACTION: Duration = Duration::from_millis(160);
+/// Three screen refreshes. When nothing moved at all, the wait depends on the app (`pace`).
+const STILL: Duration = Duration::from_millis(48);
+/// After a click: views slide and fade in, with gaps between their frames.
+const STILL_AFTER_CLICK: Duration = Duration::from_millis(80);
 const DEFAULT_WAITFOR_MS: u64 = 5000;
 /// How long a target given by name may take to appear.
 const FIND_FOR: Duration = Duration::from_millis(3000);
@@ -92,7 +94,7 @@ fn run_inner(desk: &dyn Desktop, sess: &Mutex<Session>, ctl: &Control, policy: &
         let portable = r.portable(step);
         r.secret = false;
         r.secret_fields.clear();
-        let result = r.exec(step);
+        let result = r.permit(step).and_then(|()| r.exec(step));
         if result.is_ok() {
             r.remember(portable);
             if let Some(next) = args.steps.get(i + 1) {
@@ -112,7 +114,20 @@ fn run_inner(desk: &dyn Desktop, sess: &Mutex<Session>, ctl: &Control, policy: &
         }
     }
 
-    let after = r.settle(&before, Duration::from_millis(args.settle_ms.unwrap_or(DEFAULT_SETTLE_MS)), STILL, NO_REACTION);
+    let exe = r.focus.or(r.fg).and_then(|h| r.win(h)).map(|w| w.exe.clone()).unwrap_or_default();
+    let none = sess.lock().unwrap().pace.no_reaction(&exe);
+    let max = Duration::from_millis(args.settle_ms.unwrap_or(DEFAULT_SETTLE_MS));
+    let may_animate = args.steps.last().is_some_and(|s| {
+        matches!(
+            s,
+            Step::Click { .. } | Step::Drag { .. } | Step::Scroll { .. } | Step::Open { .. } | Step::Use { .. } | Step::Type { enter: Some(true), .. }
+        ) || matches!(s, Step::Key { keys, .. } if keys.to_lowercase().contains("enter"))
+    });
+    let quiet = if may_animate { STILL_AFTER_CLICK } else { STILL };
+    let (after, reaction) = r.settle(&before, max, quiet, none);
+    if let Some(delay) = reaction.filter(|_| !max.is_zero()) {
+        sess.lock().unwrap().pace.reacted(&exe, delay);
+    }
     let change = match (&before, &after) {
         (Some(b), Some(a)) => b.changed(a),
         (None, Some(a)) => Some(Change { cells: usize::MAX, area: a.region }),
@@ -402,24 +417,29 @@ impl Run<'_> {
         self.desk.frame(w.rect).ok()
     }
 
-    /// Wait until the window in front stops changing, at most `max`.
-    fn settle(&self, before: &Option<Frame>, max: Duration, quiet: Duration, none: Duration) -> Option<Frame> {
+    /// Wait until the window in front stops changing, at most `max`. Also says
+    /// how long it took to change at all, if it did.
+    fn settle(&self, before: &Option<Frame>, max: Duration, quiet: Duration, none: Duration) -> (Option<Frame>, Option<Duration>) {
         let start = Instant::now();
         let mut last = self.frame();
         // Even a few cells (a label, a pressed button) show that the app reacted.
         let differs = |a: &Option<Frame>, b: &Option<Frame>| a != b;
         let mut reacted = differs(before, &last);
+        let mut first = reacted.then_some(Duration::ZERO);
         let mut still = Instant::now();
         while start.elapsed() < max && still.elapsed() < if reacted { quiet } else { none } {
             std::thread::sleep(POLL.min(max.saturating_sub(start.elapsed())));
             let now = self.frame();
             reacted |= differs(&last, &now);
+            if reacted && first.is_none() {
+                first = Some(start.elapsed());
+            }
             if moved(&last, &now) {
                 still = Instant::now();
             }
             last = now;
         }
-        last
+        (last, first)
     }
 
     /// Bring a window forward before input goes to it.
@@ -505,6 +525,32 @@ impl Run<'_> {
 
     fn key(&self, k: KeyCombo, repeat: u8) -> StepResult {
         self.desk.key(&k, repeat).map_err(|e| e.to_string())
+    }
+
+    /// Ask the user before a step that loses or sends something.
+    fn permit(&mut self, step: &Step) -> StepResult {
+        let exe = self.focus.or(self.fg).and_then(|h| self.win(h)).map(|w| w.exe.clone()).unwrap_or_default();
+        let risky = match step {
+            Step::Click { target: Target::Id(t), .. } => Some(self.label(t)).filter(|n| danger::name(n)).map(|n| format!("click \"{n}\"")),
+            Step::Select { .. } | Step::Drag { .. } => None,
+            Step::Key { keys, .. } => parse_keys(keys).ok().filter(|k| danger::key(k, &exe)).map(|_| format!("press {keys}")),
+            _ => None,
+        };
+        let Some(what) = risky.filter(|_| self.policy.asks()) else { return Ok(()) };
+        let what = if exe.is_empty() { what } else { format!("{what} in {exe}") };
+        let yes = self.desk.confirm(&what);
+        self.ctl.forgive_input();
+        if yes { Ok(()) } else { Err(format!("the user did not allow it: {what}. Do not try another way; ask them.")) }
+    }
+
+    /// The text of a click target: as written, or of the element an id stands for.
+    fn label(&self, target: &str) -> String {
+        if !is_elem_id(target) {
+            return target.to_string();
+        }
+        let sess = self.sess.lock().unwrap();
+        let Some((handle, key)) = sess.ids.elem_key(target) else { return String::new() };
+        sess.last.get(&handle).and_then(|lines| lines.iter().find(|l| l.key == key)).map(|l| l.name.clone()).unwrap_or_default()
     }
 
     fn exec(&mut self, step: &Step) -> StepResult {

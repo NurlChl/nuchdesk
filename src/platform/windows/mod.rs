@@ -4,6 +4,8 @@ pub mod apps;
 pub mod autostart;
 pub mod border;
 pub mod capture;
+pub mod confirm;
+pub mod install;
 pub mod guard;
 pub mod input;
 pub mod ocr;
@@ -41,6 +43,10 @@ pub fn set_dpi_awareness() {
 }
 
 impl Desktop for WinDesktop {
+    fn confirm(&self, what: &str) -> bool {
+        confirm::ask(what)
+    }
+
     fn screens(&self) -> anyhow::Result<Vec<ScreenInfo>> {
         windows_list::screens()
     }

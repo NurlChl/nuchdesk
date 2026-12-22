@@ -9,6 +9,10 @@ use crate::core::watch::Frame;
 pub mod windows;
 
 pub trait Desktop: Send + Sync {
+    /// Ask the user to allow something risky. No answer is no.
+    fn confirm(&self, _what: &str) -> bool {
+        false
+    }
     fn screens(&self) -> anyhow::Result<Vec<ScreenInfo>>;
     /// Visible top-level windows, top of the z-order first, excluding Nuchdesk's own.
     fn windows(&self) -> anyhow::Result<Vec<WinInfo>>;

@@ -146,11 +146,18 @@ fn err(e: impl std::fmt::Display) -> String {
 
 #[tool_router(router = tool_router)]
 impl Nuchdesk {
+    /// Read the ask-or-auto mode from this file whenever it matters.
+    pub fn watch_settings(&mut self, path: Option<std::path::PathBuf>) {
+        if let Some(p) = Arc::get_mut(&mut self.policy) {
+            p.live = path;
+        }
+    }
+
     pub fn new(desk: Arc<dyn Desktop>, cfg: Config, ctl: Arc<Control>, log: ActionLog) -> Self {
         let enable_system = cfg.enable_system;
         Nuchdesk {
             desk,
-            sess: Arc::new(Mutex::new(Session::default())),
+            sess: Arc::new(Mutex::new(Session { pace: crate::core::pace::Pace::open(), ..Session::default() })),
             policy: Arc::new(Policy::from_config(&cfg)),
             cfg: Arc::new(cfg),
             ctl,
@@ -175,43 +182,29 @@ impl Nuchdesk {
 
     /// See the desktop as text: screens and windows, or one window's elements (win=w1).
     #[tool(annotations(read_only_hint = true))]
-    async fn look(&self, Parameters(args): Parameters<LookArgs>) -> String {
+    async fn look(&self, Parameters(args): Parameters<LookArgs>) -> CallToolResult {
         let me = self.clone();
-        tokio::task::spawn_blocking(move || me.look_text(args).unwrap_or_else(err)).await.unwrap_or_else(err)
+        tokio::task::spawn_blocking(move || {
+            let win = args.win.clone();
+            let text = me.look_text(args).unwrap_or_else(err);
+            me.answer(text, win.map(|w| serde_json::json!({ "win": w })))
+        })
+        .await
+        .unwrap_or_else(|e| CallToolResult::success(vec![ContentBlock::text(err(e))]))
     }
 
     /// Run steps in order.
     /// Name targets by their visible text ("Save"): it is waited for, so put a whole task in one call,
     /// across windows, without look first. Then returns what changed: no look or shot needed after.
     #[tool]
-    async fn act(&self, Parameters(args): Parameters<ActArgs>) -> String {
+    async fn act(&self, Parameters(args): Parameters<ActArgs>) -> CallToolResult {
         let me = self.clone();
         tokio::task::spawn_blocking(move || {
-            let from = {
-                let mut sess = me.sess.lock().unwrap();
-                if sess.history.len() > HISTORY {
-                    let extra = sess.history.len() - HISTORY / 2;
-                    sess.history.drain(..extra);
-                    // Name the app again: the step that did may be gone.
-                    sess.history_win = None;
-                }
-                sess.history.len()
-            };
-            let out = crate::core::runner::run(me.desk.as_ref(), &me.sess, &me.ctl, &me.policy, &me.log, args);
-            if !out.starts_with("ok ") {
-                return out;
-            }
-            let done = {
-                let sess = me.sess.lock().unwrap();
-                sess.history[from.min(sess.history.len())..].to_vec()
-            };
-            match crate::core::habits::Habits::open().note(&done) {
-                times @ 2..=3 => format!("{out}\n(done {times} times now: keep it with skill op=save last={}, and use the skill next time)", done.len()),
-                _ => out,
-            }
+            let text = me.act_text(args);
+            me.answer(text, Some(serde_json::json!({ "changed": true })))
         })
         .await
-        .unwrap_or_else(err)
+        .unwrap_or_else(|e| CallToolResult::success(vec![ContentBlock::text(err(e))]))
     }
 
     /// Open an app, or focus/move/min/max/restore/close a window.
@@ -274,6 +267,15 @@ impl Nuchdesk {
                 return format!("{}; ask them to press Resume in the Nuchdesk popup", a.reason());
             }
             let op = format!("{:?}", args.op).to_lowercase();
+            use crate::tools::system::SysOp;
+            if matches!(args.op, SysOp::Ps | SysOp::Write | SysOp::Regset | SysOp::Kill) && me.policy.asks() {
+                let what = args.cmd.clone().or(args.path.clone()).or(args.key.clone()).or(args.pid.map(|p| p.to_string())).unwrap_or_default();
+                let what: String = what.chars().take(300).collect();
+                if !me.desk.confirm(&format!("system {op}: {what}")) {
+                    me.ctl.end();
+                    return "the user did not allow it; ask them".to_string();
+                }
+            }
             me.ctl.set_step(format!("system {op}"));
             let target = args.path.clone().or(args.key.clone()).or(args.pid.map(|p| p.to_string())).unwrap_or_default();
             let len = args.cmd.as_ref().or(args.text.as_ref()).map(|t| t.chars().count());
@@ -364,6 +366,45 @@ impl Nuchdesk {
         let first = out.lines().next().unwrap_or_default();
         anyhow::ensure!(first.starts_with("ok "), "{first}");
         Ok(())
+    }
+
+    /// What the tool says, with a picture after it when the user asked for pictures.
+    fn answer(&self, text: String, shot: Option<serde_json::Value>) -> CallToolResult {
+        let mut content = vec![ContentBlock::text(text)];
+        if self.cfg.pictures {
+            if let Some(Ok((jpeg, line))) = shot.and_then(|a| serde_json::from_value(a).ok()).map(|a| self.shot_image(a)) {
+                use base64::Engine;
+                content.push(ContentBlock::image(base64::engine::general_purpose::STANDARD.encode(jpeg), "image/jpeg"));
+                content.push(ContentBlock::text(line));
+            }
+        }
+        CallToolResult::success(content)
+    }
+
+    fn act_text(&self, args: ActArgs) -> String {
+        let me = self;
+        let from = {
+            let mut sess = me.sess.lock().unwrap();
+            if sess.history.len() > HISTORY {
+                let extra = sess.history.len() - HISTORY / 2;
+                sess.history.drain(..extra);
+                // Name the app again: the step that did may be gone.
+                sess.history_win = None;
+            }
+            sess.history.len()
+        };
+        let out = crate::core::runner::run(me.desk.as_ref(), &me.sess, &me.ctl, &me.policy, &me.log, args);
+        if !out.starts_with("ok ") {
+            return out;
+        }
+        let done = {
+            let sess = me.sess.lock().unwrap();
+            sess.history[from.min(sess.history.len())..].to_vec()
+        };
+        match crate::core::habits::Habits::open().note(&done) {
+            times @ 2..=3 => format!("{out}\n(done {times} times now: keep it with skill op=save last={}, and use the skill next time)", done.len()),
+            _ => out,
+        }
     }
 
     fn look_text(&self, args: LookArgs) -> anyhow::Result<String> {

@@ -9,7 +9,7 @@
 
 use crate::core::control::{Control, FlagSync, Mode, SyncAction};
 use crate::hub::link::HubLink;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use windows::Win32::Foundation::{HANDLE, LPARAM, LRESULT, WAIT_OBJECT_0, WPARAM};
 use windows::Win32::System::Threading::{CreateEventW, ResetEvent, SetEvent, WaitForSingleObject};
@@ -39,6 +39,16 @@ const MOVE_THRESHOLD: i32 = 10;
 
 pub const HOTKEY_TEXT: &str = "Ctrl+Alt+Shift+Backspace";
 
+/// Set when the user wants their mouse and keyboard ignored while the AI works.
+pub static LOCK_INPUT: AtomicBool = AtomicBool::new(false);
+/// Ctrl (1), Alt (2) and Shift (4) as seen by the hook: Windows does not record
+/// keys the lock swallows.
+static MODS: AtomicU8 = AtomicU8::new(0);
+
+fn locked() -> bool {
+    LOCK_INPUT.load(Ordering::Relaxed) && CTL.get().is_some_and(|c| c.locks_input())
+}
+
 fn working() -> Option<&'static Arc<Control>> {
     CTL.get().filter(|c| c.mode() == Mode::Working)
 }
@@ -47,6 +57,13 @@ unsafe extern "system" fn mouse_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESU
     if code >= 0 {
         let info = unsafe { &*(lp.0 as *const MSLLHOOKSTRUCT) };
         let injected = info.flags & LLMHF_INJECTED != 0;
+        let up = matches!(wp.0 as u32, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_XBUTTONUP);
+        // Releases pass, so no button stays stuck down. A question is for the
+        // user alone: nothing injected may answer it.
+        let asking = super::confirm::asking();
+        if !up && if asking { injected } else { info.dwExtraInfo != super::input::TAG && locked() } {
+            return LRESULT(1);
+        }
         let (x, y) = (info.pt.x, info.pt.y);
         let (px, py) = (LAST_X.swap(x, Ordering::Relaxed), LAST_Y.swap(y, Ordering::Relaxed));
         match working() {
@@ -75,10 +92,34 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
     if code >= 0 {
         let info = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
         let down = matches!(wp.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-        if down && info.vkCode == VK_BACK.0 as u32 && hotkey_modifiers_held() {
-            if let Some(ctl) = CTL.get() {
-                ctl.stop();
+        let ours = info.dwExtraInfo == super::input::TAG;
+        let modifier = match info.vkCode {
+            0x11 | 0xA2 | 0xA3 => 1,
+            0x12 | 0xA4 | 0xA5 => 2,
+            0x10 | 0xA0 | 0xA1 => 4,
+            _ => 0,
+        };
+        if modifier != 0 && !ours {
+            if down {
+                MODS.fetch_or(modifier, Ordering::Relaxed);
+            } else {
+                MODS.fetch_and(!modifier, Ordering::Relaxed);
             }
+        }
+        if down && (MODS.load(Ordering::Relaxed) == 7 || hotkey_modifiers_held()) {
+            if let Some(ctl) = CTL.get() {
+                if info.vkCode == VK_BACK.0 as u32 {
+                    ctl.stop();
+                } else if info.vkCode == 'P' as u32 {
+                    // Pause frees the mouse and keyboard; the same keys resume.
+                    if ctl.held() { ctl.unhold() } else { ctl.pause() }
+                }
+            }
+        }
+        // Releases pass, so no key stays stuck down.
+        let asking = super::confirm::asking();
+        if down && if asking { info.flags.0 & LLKHF_INJECTED.0 != 0 } else { !ours && locked() } {
+            return LRESULT(1);
         }
         if info.flags.0 & LLKHF_INJECTED.0 == 0 {
             if let Some(ctl) = working() {
