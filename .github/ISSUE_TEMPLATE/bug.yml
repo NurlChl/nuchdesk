@@ -15,7 +15,7 @@ body:
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: Nuchdesk and Windows version, placeholder: "0.1.1, Windows 11 25H2" }
+    attributes: { label: Nuchdesk and Windows version, placeholder: "0.1.2, Windows 11 25H2" }
     validations: { required: true }
   - type: textarea
     id: log
