@@ -22,8 +22,37 @@ impl Default for Config {
     }
 }
 
+/// APPDATA, LOCALAPPDATA or ProgramData. Some AI apps start their servers without these
+/// variables; asking Windows then keeps the user's blocked apps in force.
+pub fn user_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var).filter(|v| !v.is_empty()).map(PathBuf::from).or_else(|| known_dir(var))
+}
+
+#[cfg(windows)]
+pub fn known_dir(var: &str) -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_ProgramData, FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    let id = match var {
+        "APPDATA" => FOLDERID_RoamingAppData,
+        "LOCALAPPDATA" => FOLDERID_LocalAppData,
+        "ProgramData" => FOLDERID_ProgramData,
+        _ => return None,
+    };
+    unsafe {
+        let p = SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).ok()?;
+        let path = p.to_string().ok().map(PathBuf::from);
+        CoTaskMemFree(Some(p.0 as *const _));
+        path
+    }
+}
+
+#[cfg(not(windows))]
+pub fn known_dir(_var: &str) -> Option<PathBuf> {
+    None
+}
+
 pub fn default_path() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Nuchdesk").join("config.toml"))
+    user_dir("APPDATA").map(|d| d.join("Nuchdesk").join("config.toml"))
 }
 
 /// A missing file means defaults; a malformed one is an error.

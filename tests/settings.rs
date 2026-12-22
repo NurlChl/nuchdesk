@@ -77,3 +77,12 @@ fn autostart_starts_in_tray() {
     let text = String::from_utf8_lossy(&out.stdout);
     assert!(text.contains(r#""C:\x\nuchdesk.exe" --app --tray"#), "{text}");
 }
+
+/// An AI app that starts us without APPDATA must not switch the blocked apps off.
+#[test]
+fn settings_are_found_without_environment_variables() {
+    for var in ["APPDATA", "LOCALAPPDATA", "ProgramData"] {
+        let known = nuchdesk::config::known_dir(var).expect(var);
+        assert_eq!(known, std::path::PathBuf::from(std::env::var_os(var).unwrap()));
+    }
+}

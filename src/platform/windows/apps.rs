@@ -48,8 +48,8 @@ fn shortcuts(dir: &Path, out: &mut Vec<PathBuf>) {
 fn start_menu_shortcuts() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for var in ["APPDATA", "ProgramData"] {
-        if let Some(base) = std::env::var_os(var) {
-            shortcuts(&PathBuf::from(base).join(r"Microsoft\Windows\Start Menu\Programs"), &mut out);
+        if let Some(base) = crate::config::user_dir(var) {
+            shortcuts(&base.join(r"Microsoft\Windows\Start Menu\Programs"), &mut out);
         }
     }
     out

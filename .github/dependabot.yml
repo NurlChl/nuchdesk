@@ -8,6 +8,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
   - package-ecosystem: uv
     directory: /bench
     schedule: { interval: monthly }

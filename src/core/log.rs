@@ -21,7 +21,7 @@ impl ActionLog {
         let path = enabled
             .then(|| {
                 let own = std::env::var_os("NUCHDESK_LOGS").map(PathBuf::from);
-                own.or_else(|| Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Nuchdesk")))
+                own.or_else(|| Some(crate::config::user_dir("LOCALAPPDATA")?.join("Nuchdesk")))
             })
             .flatten()
             .map(|d| d.join("actions.jsonl"));

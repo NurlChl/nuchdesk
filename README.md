@@ -12,13 +12,13 @@ Fast, light on tokens, no API key. One file.
 [![Release](https://img.shields.io/github/v/release/NurlChl/nuchdesk)](https://github.com/NurlChl/nuchdesk/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[Download for Windows](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** · [How it works](#how-it-works) · [Skills](#skills-the-second-time-is-faster) · [Safety](#safety) · [Questions](#questions)
+**[Download for Windows](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** · [Connect your AI](docs/connect.md) · [How it works](#how-it-works) · [Skills](#skills-the-second-time-is-faster) · [Safety](#safety) · [Questions](#questions)
 
 <img src="docs/images/app.png" width="860" alt="The Nuchdesk app: connected AI apps, saved skills with a daily run, and settings">
 
 </div>
 
-Ask Claude or Codex to do something on your computer, and it does it, in the apps you have open:
+Ask Claude, Codex, Cursor or another AI app to do something on your computer, and it does it, in the apps you have open:
 
 > *"In the Excel window, put the total of column B in B20 and save."*
 >
@@ -40,27 +40,23 @@ Nuchdesk is an [MCP](https://modelcontextprotocol.io) server with a small deskto
 
 1. **[Download `nuchdesk.exe`](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** and move it somewhere permanent, such as `C:\Tools\Nuchdesk\`. Your AI app starts it from there, so not in Downloads.
 2. **Double-click it.** The file is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. You can [verify the download](SECURITY.md#check-a-download) first.
-3. Press **Connect** next to Claude Desktop, Claude Code or Codex, then **restart that app**.
+3. Press **Connect** next to Claude Desktop, Claude Code or Codex, then **restart that app**. Another app? [See below](#works-with-the-ai-app-you-like).
 4. **Ask for something**, for example: *"Open Calculator and work out 15% of 2,340."*
 
-<details>
-<summary>Connect another MCP app, or do it by hand</summary>
+### Works with the AI app you like
 
-`nuchdesk.exe --print-config` prints the exact lines for your path.
+| App | Connect it |
+|---|---|
+| **Claude Desktop**, **Claude Code**, **Codex** | Press **Connect** in the Nuchdesk app |
+| **Cursor** | Add it to `mcp.json` · [steps](docs/connect.md#cursor) |
+| **VS Code** (GitHub Copilot) | **MCP: Add Server** · [steps](docs/connect.md#vs-code-with-github-copilot) |
+| **Gemini CLI** | `gemini mcp add --scope user nuchdesk "C:\Tools\Nuchdesk\nuchdesk.exe"` |
+| **Hermes Agent** | `hermes mcp add nuchdesk --command "C:\Tools\Nuchdesk\nuchdesk.exe"` |
+| **OpenClaw** | `openclaw mcp add nuchdesk --command "C:\Tools\Nuchdesk\nuchdesk.exe"` |
+| **Windsurf** | Add it to `mcp_config.json` · [steps](docs/connect.md#windsurf) |
+| **Any other app** with local (stdio) MCP servers | The path to `nuchdesk.exe` as the command, no arguments |
 
-- **Claude Code:** `claude mcp add nuchdesk -- "C:\Tools\Nuchdesk\nuchdesk.exe"`
-- **Claude Desktop**, in `claude_desktop_config.json`:
-  ```json
-  { "mcpServers": { "nuchdesk": { "command": "C:\\Tools\\Nuchdesk\\nuchdesk.exe" } } }
-  ```
-- **Codex**, in `~/.codex/config.toml`:
-  ```toml
-  [mcp_servers.nuchdesk]
-  command = 'C:\Tools\Nuchdesk\nuchdesk.exe'
-  ```
-- **Any other app** that can start a local (stdio) MCP server: use the path to `nuchdesk.exe` as the command, without arguments.
-
-</details>
+**[Step-by-step guide for every app, and what to do if it does not connect →](docs/connect.md)**
 
 <details>
 <summary>Build it yourself</summary>
@@ -80,7 +76,7 @@ Turn off **Start with Windows** in Settings, choose **Quit** in the tray, remove
 
 ```mermaid
 flowchart LR
-    You -- "ask" --> AI["Your AI app<br>(Claude, Codex, ...)"]
+    You -- "ask" --> AI["Your AI app<br>(Claude, Codex, Cursor, ...)"]
     AI -- "steps" --> N["Nuchdesk<br>on your PC"]
     N -- "mouse, keyboard" --> W["Your apps"]
     W -- "text on screen" --> N
