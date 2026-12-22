@@ -423,12 +423,16 @@ fn a_recorded_task_replays_even_after_the_app_was_closed() {
     };
     let (button, edit) = (middle(windows::core::w!("BUTTON"), windows::core::w!("Press me")), middle(windows::core::w!("EDIT"), windows::core::PCWSTR::null()));
 
-    let rec = Recording::start(true).unwrap();
+    let rec = Recording::with_pictures(true, nuchdesk::core::policy::Policy::from_config(&Default::default())).unwrap();
     mouse::click(edit.0, edit.1);
     c.call_text("act", json!({"win": id, "steps": [{"type": {"text": "Halo é"}}], "settle_ms": 0}));
     mouse::click(button.0, button.1);
     std::thread::sleep(std::time::Duration::from_millis(400));
-    let steps = tidy(rec.finish());
+    let (steps, frames) = rec.finish_taped();
+    let steps = tidy(steps);
+    // A picture per step and one of the end, all JPEG.
+    assert!(frames.len() >= 3 && frames.last().unwrap().0 == 0, "{:?}", frames.iter().map(|f| f.0).collect::<Vec<_>>());
+    assert!(frames.iter().all(|f| f.1.starts_with(&[0xFF, 0xD8])));
     let shown = compact(&steps).to_string();
     eprintln!("{shown}");
     assert!(shown.contains(r#""win":"fixture.exe""#) && shown.contains(r#""target":"Press me""#), "{shown}");

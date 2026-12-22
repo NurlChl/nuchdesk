@@ -379,3 +379,18 @@ msgstr "Cek pembaruan"
 
 msgid "Asks GitHub for the newest version. Nothing about you is sent."
 msgstr "Bertanya ke GitHub versi terbaru. Tidak ada data tentang kamu yang dikirim."
+
+msgid "Learn from tasks"
+msgstr "Belajar dari tugas"
+
+msgid "Remembers what worked, without typed text, and makes skills of repeated tasks."
+msgstr "Mengingat yang berhasil, tanpa teks ketikan, dan membuat skill dari tugas yang berulang."
+
+msgid "View recording"
+msgstr "Lihat rekaman"
+
+msgid "Also record the screen"
+msgstr "Rekam layar juga"
+
+msgid "Keeps a picture of each step on this PC, so you and the AI can see how it should look."
+msgstr "Menyimpan gambar tiap langkah di PC ini, agar kamu dan AI bisa melihat seharusnya seperti apa."

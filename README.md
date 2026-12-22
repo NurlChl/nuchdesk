@@ -32,7 +32,7 @@ Nuchdesk is an [MCP](https://modelcontextprotocol.io) server with a small deskto
 
 - **Text instead of screenshots.** The AI reads a window as a few short lines, and after each action only what changed. In [our comparison](#numbers) that took about 4 times fewer tokens than Windows-MCP.
 - **Whole tasks in one call.** Buttons are named by the text on them, so "open, click, type, save" is one request, not five rounds of look and click.
-- **It gets faster with use.** A task that worked can be kept as a [skill](#skills-the-second-time-is-faster) and replayed in one call, or every day with no AI at all.
+- **It gets faster with use.** It remembers what worked, and a task done twice becomes a [skill](#skills-the-second-time-is-faster) that replays in one call, or every day with no AI at all.
 - **You stay in charge.** It asks before deleting or sending, your mouse cannot knock it off course, and one shortcut stops everything.
 - **Nothing to set up.** One 12 MB `.exe`, no runtime and no account.
 
@@ -123,12 +123,12 @@ A skill is a saved list of steps, such as "open this, click *New*, type `{{custo
 
 | | How |
 |---|---|
-| **Let the AI learn** | Just work. It is told to save tasks that may come back, and is reminded when it repeats itself. If a skill breaks because an app changed, it finishes the task and saves the better version. |
-| **Show it yourself** | In the app: **Skills → Record a task**, do it once, press **Done**. |
+| **Let it learn** | Just work. Nuchdesk remembers what worked and what appeared when it did, and a task done twice becomes a skill by itself. If a skill breaks because an app changed, the AI finishes the task and saves the better version. |
+| **Show it yourself** | In the app: **Skills → Record a task**, do it once, press **Done**. Turn on **Also record the screen** to keep a picture of each step, so you and the AI can see how it should look. |
 | **Run it every day** | Give a skill a time. Nuchdesk runs it **without an AI, at zero tokens**, once the PC is unlocked and untouched for 30 seconds. The app must be open or in the tray. Only you can turn this on. |
 | **From a script** | `nuchdesk.exe --run "daily report" name=value` |
 
-Every connected AI app shares the same skills. They are plain JSON files in the `skills` folder beside `nuchdesk.exe` (or `%APPDATA%\Nuchdesk\skills` if that folder is read-only). Text you type while recording is stored in them. Password fields are not: they become a blank to fill in on each run.
+Every connected AI app shares the same skills. They are plain JSON files in the `skills` folder beside `nuchdesk.exe` (or `%APPDATA%\Nuchdesk\skills` if that folder is read-only). Text you type while recording is stored in them. Password fields are not: they become a blank to fill in on each run. Skills and memory that Nuchdesk makes by itself keep no typed text. A screen recording is pictures, so it shows whatever was on screen; blocked apps are blacked out, and it is deleted with its skill. **Memory → Forget** removes what was learned.
 
 ## Safety
 
@@ -174,7 +174,7 @@ Token counts are estimates. The method, every step (including the one where Wind
 
 **Can I keep using the PC meanwhile?** There is one mouse and one keyboard, so you take turns. Pause with Ctrl+Alt+Shift+P.
 
-**Can the AI see pictures?** Turn on **Send pictures to the AI** in Settings for tasks that must be checked by eye. It is slower and costs more tokens, so it is off by default.
+**Can the AI see pictures?** When text cannot tell whether something worked, it asks for a small picture along with the action. Turn on **Send pictures to the AI** in Settings to send one every time; that is slower and costs more tokens, so it is off by default.
 
 **Why can't it control some windows?** Windows does not let normal programs control apps that run as administrator. Nuchdesk tells the AI so.
 

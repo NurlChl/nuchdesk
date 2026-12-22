@@ -5,6 +5,7 @@
 use super::{WinDesktop, input, windows_list};
 use crate::core::format::{Line, TreeOpts, prune};
 use crate::core::model::{Point, Rect, WinInfo};
+use crate::core::policy::Policy;
 use crate::core::record::{App, Event, Recorder, target_at};
 use crate::core::steps::{Button, Step};
 use crate::platform::Desktop;
@@ -171,7 +172,17 @@ struct Worker {
     seen: Vec<Seen>,
     down: Option<(Point, Button, Option<(WinInfo, App)>)>,
     secret: Option<bool>,
+    /// Screen recording, when asked for: what must not be in it, the pictures
+    /// by step, and the window last worked in.
+    hide: Option<Policy>,
+    frames: Vec<(usize, Vec<u8>)>,
+    last: Option<u64>,
 }
+
+/// Pictures kept per recording.
+const MAX_FRAMES: usize = 60;
+const FRAME_WIDTH: u32 = 800;
+const FRAME_QUALITY: u8 = 50;
 
 impl Worker {
     fn look(&mut self, w: &WinInfo) {
@@ -193,6 +204,25 @@ impl Worker {
         App { exe: w.exe.clone(), open: self.desk.app_of(w.handle) }
     }
 
+    /// A picture of the window, with blocked apps blacked out.
+    fn picture(&self, handle: u64) -> Option<Vec<u8>> {
+        let policy = self.hide.as_ref()?;
+        let wins = self.desk.windows().ok()?;
+        let w = wins.iter().find(|w| w.handle == handle).filter(|w| !policy.hidden(w))?;
+        let black: Vec<Rect> = wins.iter().filter(|x| !x.minimized && policy.hidden(x)).filter_map(|x| x.rect.intersect(&w.rect)).collect();
+        self.desk.capture(w.rect, &black, FRAME_WIDTH, FRAME_QUALITY).ok()
+    }
+
+    /// Record the window when `rec` got a new step.
+    fn film(&mut self, rec: &Recorder, before: usize, handle: u64) {
+        self.last = Some(handle);
+        if rec.len() > before && self.frames.len() < MAX_FRAMES {
+            if let Some(jpeg) = self.picture(handle) {
+                self.frames.push((rec.len(), jpeg));
+            }
+        }
+    }
+
     fn take(&mut self, r: Raw, rec: &mut Recorder) {
         match r {
             Raw::Down(p, b) => {
@@ -206,6 +236,7 @@ impl Worker {
                 if button != b {
                     return;
                 }
+                let before = rec.len();
                 if (p.x - from.x).abs().max((p.y - from.y).abs()) > DRAG_PX && b == Button::Left {
                     let place = |p: Point| crate::core::steps::Target::InWindow { wx: p.x - w.rect.x, wy: p.y - w.rect.y };
                     rec.push(&app, Event::Drag { from: place(from), to: place(p) });
@@ -213,15 +244,19 @@ impl Worker {
                     let target = self.target(&w, from);
                     rec.push(&app, Event::Click { target, button: b, at_ms });
                 }
+                self.film(rec, before, w.handle);
             }
             Raw::Wheel(n) => {
                 if let Some(w) = windows_list::window_at(input::cursor()).filter(|w| !is_shell(w)) {
+                    let before = rec.len();
                     rec.push(&self.app(&w), Event::Scroll(n));
+                    self.film(rec, before, w.handle);
                 }
             }
             Raw::Char(_) | Raw::Key(_) => {
                 let Some(w) = windows_list::foreground().filter(|w| !is_shell(w)) else { return };
                 let app = self.app(&w);
+                let before = rec.len();
                 match r {
                     Raw::Char(c) => {
                         let desk = &self.desk;
@@ -236,14 +271,18 @@ impl Worker {
                     }
                     _ => {}
                 }
+                self.film(rec, before, w.handle);
             }
         }
     }
 }
 
-fn work(rx: Receiver<Raw>, count: Arc<AtomicUsize>, desk: WinDesktop) -> Vec<Step> {
+/// What was recorded: the steps, and pictures of them by step number (0: the end).
+pub type Taped = (Vec<Step>, Vec<(usize, Vec<u8>)>);
+
+fn work(rx: Receiver<Raw>, count: Arc<AtomicUsize>, desk: WinDesktop, hide: Option<Policy>) -> Taped {
     let mut rec = Recorder::default();
-    let mut w = Worker { desk, seen: vec![], down: None, secret: None };
+    let mut w = Worker { desk, seen: vec![], down: None, secret: None, hide, frames: vec![], last: None };
     let mut looked = Instant::now() - LOOK_EVERY;
     loop {
         match rx.recv_timeout(LOOK_EVERY.saturating_sub(looked.elapsed())) {
@@ -260,7 +299,12 @@ fn work(rx: Receiver<Raw>, count: Arc<AtomicUsize>, desk: WinDesktop) -> Vec<Ste
                 }
                 looked = Instant::now();
             }
-            Err(RecvTimeoutError::Disconnected) => return rec.finish(),
+            Err(RecvTimeoutError::Disconnected) => {
+                if let Some(end) = w.last.and_then(|h| w.picture(h)) {
+                    w.frames.push((0, end));
+                }
+                return (rec.finish(), w.frames);
+            }
         }
     }
 }
@@ -268,19 +312,28 @@ fn work(rx: Receiver<Raw>, count: Arc<AtomicUsize>, desk: WinDesktop) -> Vec<Ste
 /// A recording in progress. Dropping it discards it.
 pub struct Recording {
     hooks: u32,
-    worker: Option<std::thread::JoinHandle<Vec<Step>>>,
+    worker: Option<std::thread::JoinHandle<Taped>>,
     count: Arc<AtomicUsize>,
 }
 
 impl Recording {
     pub fn start(injected_too: bool) -> anyhow::Result<Recording> {
+        Recording::begin(injected_too, None)
+    }
+
+    /// Also keep a picture of each step, leaving out what `hide` blocks.
+    pub fn with_pictures(injected_too: bool, hide: Policy) -> anyhow::Result<Recording> {
+        Recording::begin(injected_too, Some(hide))
+    }
+
+    fn begin(injected_too: bool, hide: Option<Policy>) -> anyhow::Result<Recording> {
         INJECTED_TOO.store(injected_too, Ordering::Relaxed);
         let desk = WinDesktop::new()?;
         let (tx, rx) = channel();
         *TX.lock().unwrap() = Some(tx);
         let count = Arc::new(AtomicUsize::new(0));
         let c2 = count.clone();
-        let worker = std::thread::Builder::new().name("record".into()).spawn(move || work(rx, c2, desk))?;
+        let worker = std::thread::Builder::new().name("record".into()).spawn(move || work(rx, c2, desk, hide))?;
         let id = Arc::new(AtomicU32::new(0));
         let (id2, (ok_tx, ok_rx)) = (id.clone(), channel());
         std::thread::Builder::new().name("record-hooks".into()).spawn(move || unsafe {
@@ -306,7 +359,7 @@ impl Recording {
         self.count.load(Ordering::Relaxed)
     }
 
-    fn stop(&mut self) -> Vec<Step> {
+    fn stop(&mut self) -> Taped {
         unsafe {
             let _ = PostThreadMessageW(self.hooks, WM_QUIT, WPARAM(0), LPARAM(0));
         }
@@ -314,7 +367,11 @@ impl Recording {
         self.worker.take().and_then(|w| w.join().ok()).unwrap_or_default()
     }
 
-    pub fn finish(mut self) -> Vec<Step> {
+    pub fn finish(self) -> Vec<Step> {
+        self.finish_taped().0
+    }
+
+    pub fn finish_taped(mut self) -> Taped {
         self.stop()
     }
 }

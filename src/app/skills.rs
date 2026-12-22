@@ -2,6 +2,7 @@
 //! runs, which need no AI at all.
 
 use super::{AppWindow, SkillRow, raise};
+use crate::core::policy::Policy;
 use crate::core::skills::{self, Skill, Store};
 use crate::core::steps::{Step, describe};
 use crate::platform::windows::record::Recording;
@@ -136,6 +137,7 @@ impl Runs {
         let all = Store::open().map(|s| s.list()).unwrap_or_default();
         all.into_iter()
             .map(|(name, s)| {
+                let frames = Store::open().map_or(0, |st| st.frame_count(&name)) as i32;
                 let l = last.get(&name).cloned().unwrap_or_default();
                 SkillRow {
                     note: s.note.into(),
@@ -145,6 +147,7 @@ impl Runs {
                     last: l.at.into(),
                     error: l.error.into(),
                     busy: busy.as_ref() == Some(&name),
+                    frames,
                     name: name.into(),
                 }
             })
@@ -169,6 +172,7 @@ impl Runs {
 pub struct Tape {
     live: RefCell<Option<Recording>>,
     steps: RefCell<Vec<Step>>,
+    frames: RefCell<Vec<(usize, Vec<u8>)>>,
 }
 
 impl Tape {
@@ -188,9 +192,14 @@ pub fn wire(ui: &AppWindow, popup: &super::StatusPopup, runs: &Arc<Runs>) -> Rc<
     let weak = ui.as_weak();
     {
         let (weak, tape) = (weak.clone(), tape.clone());
+        let config = runs.config.clone();
         ui.on_record_skill(move || {
             let Some(ui) = weak.upgrade() else { return };
-            match Recording::start(false) {
+            let start = || match ui.get_record_screen() {
+                true => Recording::with_pictures(false, Policy::from_config(&crate::config::load(config.as_deref())?)),
+                false => Recording::start(false),
+            };
+            match start() {
                 Ok(r) => {
                     *tape.live.borrow_mut() = Some(r);
                     ui.set_skill_error("".into());
@@ -205,7 +214,9 @@ pub fn wire(ui: &AppWindow, popup: &super::StatusPopup, runs: &Arc<Runs>) -> Rc<
         popup.on_finish_recording(move |keep| {
             let Some(r) = tape.live.borrow_mut().take() else { return };
             let Some(ui) = weak.upgrade() else { return };
-            let steps = if keep { skills::tidy(r.finish()) } else { vec![] };
+            let (steps, frames) = if keep { r.finish_taped() } else { Default::default() };
+            let steps = skills::tidy(steps);
+            *tape.frames.borrow_mut() = frames;
             let list: Vec<slint::SharedString> = steps.iter().map(|s| describe(s).into()).collect();
             ui.set_taped(ModelRc::new(VecModel::from(list)));
             *tape.steps.borrow_mut() = steps;
@@ -220,12 +231,14 @@ pub fn wire(ui: &AppWindow, popup: &super::StatusPopup, runs: &Arc<Runs>) -> Rc<
             let save = || -> anyhow::Result<()> {
                 let store = Store::open().ok_or_else(|| anyhow::anyhow!("no folder for skills"))?;
                 let steps = tape.steps.borrow().clone();
-                store.replace(&name, Skill { note: note.to_string(), daily: None, steps })?;
+                store.replace(&name, Skill { note: note.to_string(), daily: None, auto: false, steps })?;
+                store.save_frames(&name, &tape.frames.borrow())?;
                 Ok(())
             };
             match save() {
                 Ok(()) => {
                     tape.steps.borrow_mut().clear();
+                    tape.frames.borrow_mut().clear();
                     ui.set_taped(ModelRc::default());
                     ui.set_skill_error("".into());
                     show(&ui, runs.rows());
@@ -271,6 +284,11 @@ pub fn wire(ui: &AppWindow, popup: &super::StatusPopup, runs: &Arc<Runs>) -> Rc<
             show(&ui, runs.rows());
         });
     }
+    ui.on_view_recording(|name| {
+        if let Some(dir) = Store::open().and_then(|s| s.frames_dir(&name).ok()) {
+            let _ = std::process::Command::new("explorer.exe").arg(dir).spawn();
+        }
+    });
     ui.on_valid_time(|t| skills::parse_time(&t).is_some());
     tape
 }

@@ -22,11 +22,13 @@ pub struct Config {
     pub ask_first: bool,
     /// Ask GitHub now and then whether a newer version is out.
     pub check_updates: bool,
+    /// Remember what worked and make skills from it.
+    pub learn: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enable_system: false, deny_apps: vec![], allow_apps: vec![], log: true, popup: true, lock_input: true, pictures: false, ask_first: true, check_updates: true }
+        Config { enable_system: false, deny_apps: vec![], allow_apps: vec![], log: true, popup: true, lock_input: true, pictures: false, ask_first: true, check_updates: true, learn: true }
     }
 }
 
@@ -112,6 +114,7 @@ pub fn save(path: &Path, cfg: &Config) -> anyhow::Result<()> {
     keep(&mut doc, "pictures", toml_edit::value(cfg.pictures));
     keep(&mut doc, "ask_first", toml_edit::value(cfg.ask_first));
     keep(&mut doc, "check_updates", toml_edit::value(cfg.check_updates));
+    keep(&mut doc, "learn", toml_edit::value(cfg.learn));
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

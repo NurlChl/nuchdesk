@@ -277,7 +277,7 @@ fn says_where_pixels_changed_when_text_did_not() {
     let w = world();
     *w.desk.frames.lock().unwrap() = vec![shade(0), shade(9)];
     let out = act(&w, json!({"steps": [{"click": {"target": "e2"}}], "settle_ms": 0}));
-    assert!(out.contains("no text changes") && out.contains("0,0 800x600") && out.contains("changed=true"), "{out}");
+    assert!(out.contains("no text changes") && out.contains("0,0 800x600") && out.contains("shot=true"), "{out}");
     assert_eq!(w.sess.lock().unwrap().changed, Some(rect(0, 0, 800, 600)));
 }
 

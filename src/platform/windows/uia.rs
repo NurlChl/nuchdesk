@@ -8,7 +8,7 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
 use windows::Win32::System::Variant::{
-    VARIANT, VT_BSTR, VariantClear, VariantGetElementCount, VariantToBoolean, VariantToInt32,
+    VARIANT, VT_BSTR, VT_R8, VariantClear, VariantGetElementCount, VariantToBoolean, VariantToInt32,
     VariantToInt32Array,
 };
 use windows::Win32::UI::Accessibility::*;
@@ -71,7 +71,7 @@ const PROPS: &[UIA_PROPERTY_ID] = &[
     UIA_HasKeyboardFocusPropertyId,
     UIA_IsOffscreenPropertyId,
     UIA_IsPasswordPropertyId,
-    UIA_ValueValuePropertyId,
+    UIA_ValueValuePropertyId, UIA_RangeValueValuePropertyId,
     UIA_ToggleToggleStatePropertyId,
     UIA_ExpandCollapseExpandCollapseStatePropertyId,
     UIA_SelectionItemIsSelectedPropertyId,
@@ -147,6 +147,12 @@ impl Var {
             (inner.vt == VT_BSTR).then(|| String::from_utf16_lossy(&inner.Anonymous.bstrVal))
         }
     }
+    fn number(&self) -> Option<f64> {
+        unsafe {
+            let inner = &self.0.Anonymous.Anonymous;
+            (inner.vt == VT_R8).then(|| inner.Anonymous.dblVal)
+        }
+    }
     fn i32(&self) -> Option<i32> {
         unsafe { VariantToInt32(&self.0).ok() }
     }
@@ -205,6 +211,10 @@ impl Uia {
         } else {
             Var::get(e, UIA_ValueValuePropertyId).and_then(|v| v.string())
         };
+        // Sliders and bars often give only a number.
+        if value.as_deref().unwrap_or("").is_empty() && matches!(role, "slider" | "spinner" | "progress") {
+            value = Var::get(e, UIA_RangeValueValuePropertyId).and_then(|v| v.number()).map(|n| format!("{}", (n * 100.0).round() / 100.0));
+        }
         if !password && value.as_deref().unwrap_or("").is_empty() && (role == "doc" || role == "edit") {
             value = doc_text(e);
         }

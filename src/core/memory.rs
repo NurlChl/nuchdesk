@@ -1,5 +1,5 @@
 //! What Nuchdesk remembers besides skills: which AI apps have connected, how
-//! fast each app reacts and how often tasks come back.
+//! fast each app reacts and what worked in it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -32,9 +32,14 @@ pub fn dir() -> Option<PathBuf> {
     super::skills::Store::open().map(|s| s.dir().to_path_buf())
 }
 
-/// Forget the learned timings and task counts. Skills and the app list stay.
+/// Forget the learned timings and tasks, and the skills made from them. Skills
+/// someone saved and the app list stay.
 pub fn forget(dir: &Path) {
-    for f in ["pace.dat", "habits.dat"] {
+    let store = super::skills::Store::at(dir.to_path_buf());
+    for (name, _) in store.list().into_iter().filter(|(_, s)| s.auto) {
+        let _ = store.delete(&name);
+    }
+    for f in ["pace.dat", "habits.dat", "memory.dat"] {
         let _ = std::fs::remove_file(dir.join(f));
     }
 }

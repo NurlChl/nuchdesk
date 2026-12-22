@@ -45,12 +45,15 @@ export struct SkillRow {
     last: string,
     error: string,
     busy: bool,
+    // Pictures in its screen recording.
+    frames: int,
 }
 
 component SkillCard inherits Card {
     in property <SkillRow> skill;
     callback run();
     callback delete();
+    callback view();
     property <bool> sure;
     outlined: true;
     VerticalLayout {
@@ -87,6 +90,7 @@ component SkillCard inherits Card {
                 enabled: !skill.busy;
                 clicked => { root.run(); }
             }
+            if skill.frames > 0 && !sure: Pill { text: @tr("View recording"); clicked => { root.view(); } }
             if sure: Text {
                 text: @tr("Delete this skill?");
                 color: Theme.text;
@@ -408,6 +412,8 @@ export component AppWindow inherits Window {
     callback record-skill();
     callback save-recording(string, string);
     callback discard-recording();
+    in-out property <bool> record-screen;
+    callback view-recording(string);
     callback run-skill(string);
     callback set-daily(string, string);
     callback delete-skill(string);
@@ -424,6 +430,7 @@ export component AppWindow inherits Window {
     in property <bool> updating;
     in-out property <bool> restart;
     in-out property <bool> updates-on: true;
+    in-out property <bool> learn: true;
     callback update();
     callback copy-setup();
     callback forget-memory();
@@ -649,6 +656,11 @@ export component AppWindow inherits Window {
                             font-size: 12.5px;
                             wrap: word-wrap;
                         }
+                        SettingRow {
+                            label: @tr("Also record the screen");
+                            hint: @tr("Keeps a picture of each step on this PC, so you and the AI can see how it should look.");
+                            checked <=> root.record-screen;
+                        }
                         HorizontalLayout {
                             alignment: start;
                             Pill { text: @tr("Record a task"); primary: true; clicked => { root.record-skill(); } }
@@ -689,6 +701,7 @@ export component AppWindow inherits Window {
                     skill: s;
                     run => { root.run-skill(s.name); }
                     delete => { root.delete-skill(s.name); }
+                    view => { root.view-recording(s.name); }
                 }
             }
 
@@ -836,6 +849,13 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         padding: 14px;
                         spacing: 14px;
+                        SettingRow {
+                            enabled: root.settings-load-error == "";
+                            label: @tr("Learn from tasks");
+                            hint: @tr("Remembers what worked, without typed text, and makes skills of repeated tasks.");
+                            checked <=> root.learn;
+                            toggled => { root.save-settings(); }
+                        }
                         SettingRow {
                             enabled: root.settings-load-error == "";
                             label: @tr("Check for updates");

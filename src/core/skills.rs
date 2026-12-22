@@ -14,6 +14,9 @@ pub struct Skill {
     /// "HH:MM": the app runs it every day. Only the user sets this, in the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily: Option<String>,
+    /// Made by Nuchdesk from repeated use, not saved by anyone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
     pub steps: Vec<Step>,
 }
 
@@ -197,6 +200,40 @@ impl Store {
         Ok(self.dir.join(format!("{}.json", clean(name)?)))
     }
 
+    /// Where the screen recording of a skill is kept: a picture before each
+    /// step (01.jpg...) and one of how it ended (end.jpg).
+    pub fn frames_dir(&self, name: &str) -> anyhow::Result<PathBuf> {
+        Ok(self.dir.join(format!("{}.frames", clean(name)?)))
+    }
+
+    /// Replace the recording; step 0 is the end.
+    pub fn save_frames(&self, name: &str, frames: &[(usize, Vec<u8>)]) -> anyhow::Result<()> {
+        let dir = self.frames_dir(name)?;
+        let _ = std::fs::remove_dir_all(&dir);
+        if frames.is_empty() {
+            return Ok(());
+        }
+        std::fs::create_dir_all(&dir)?;
+        for (step, jpeg) in frames {
+            let file = if *step == 0 { "end.jpg".to_string() } else { format!("{step:02}.jpg") };
+            std::fs::write(dir.join(file), jpeg)?;
+        }
+        Ok(())
+    }
+
+    pub fn frame_count(&self, name: &str) -> usize {
+        self.frames_dir(name).ok().and_then(|d| std::fs::read_dir(d).ok()).map_or(0, |d| d.count())
+    }
+
+    /// The picture before step `n` (or the nearest earlier one); None: the end.
+    pub fn frame(&self, name: &str, step: Option<usize>) -> Option<Vec<u8>> {
+        let dir = self.frames_dir(name).ok()?;
+        match step {
+            None => std::fs::read(dir.join("end.jpg")).ok(),
+            Some(n) => (1..=n).rev().find_map(|i| std::fs::read(dir.join(format!("{i:02}.jpg"))).ok()),
+        }
+    }
+
     /// Every readable skill, by name.
     pub fn list(&self) -> Vec<(String, Skill)> {
         let Ok(files) = std::fs::read_dir(&self.dir) else { return vec![] };
@@ -232,14 +269,20 @@ impl Store {
     /// Save on the AI's behalf: the daily run is the user's to allow, so new
     /// steps switch it off. Returns whether it was on.
     pub fn replace(&self, name: &str, mut s: Skill) -> anyhow::Result<bool> {
-        let was = self.load(name).is_ok_and(|o| o.daily.is_some());
+        let old = self.load(name).ok();
+        let was = old.as_ref().is_some_and(|o| o.daily.is_some());
         s.daily = None;
+        // Pictures of other steps would mislead.
+        if old.is_some_and(|o| o.steps != s.steps) {
+            self.save_frames(name, &[])?;
+        }
         self.save(name, &s)?;
         Ok(was)
     }
 
     pub fn delete(&self, name: &str) -> anyhow::Result<()> {
-        std::fs::remove_file(self.path(name)?).map_err(|e| anyhow::anyhow!("skill '{name}': {e}"))
+        std::fs::remove_file(self.path(name)?).map_err(|e| anyhow::anyhow!("skill '{name}': {e}"))?;
+        self.save_frames(name, &[])
     }
 }
 

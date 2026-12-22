@@ -48,6 +48,22 @@ pub struct AppArgs {
     pub rect: Option<Rect>,
 }
 
+/// How the AI should work, to be fast. Sent once per conversation.
+const HOW_TO: &str = "Be fast; each call costs seconds and tokens.
+1. Do the whole task in one act, naming targets by their visible text. A named target is waited for: no wait before it.
+2. Waiting for a result: waitfor its text, not wait.
+3. act's answer shows what changed. Do not look or shot to confirm it.
+4. To check by eye, put shot=true in that same act (never a separate shot call after act). Use it when text cannot tell: a video, a picture, a colour, a slider.
+5. Prefer keys (ctrl+l, ctrl+t, media keys) over hunting for buttons.
+6. A skill, or a 'worked here before' line, that fits: use it.";
+
+/// Pictures sent to check a result: small enough to be read fast.
+const CHECK_WIDTH: u32 = 800;
+/// When the user keeps pictures off, the few that are needed are smaller still.
+const SPARING_WIDTH: u32 = 640;
+const WORKED: &str = "worked as before";
+const CHECK_QUALITY: u8 = 50;
+
 /// Steps kept for `skill save`.
 const HISTORY: usize = 300;
 
@@ -73,6 +89,9 @@ pub struct SkillArgs {
     pub last: Option<usize>,
     /// save: use these steps (same form as act's) instead.
     pub steps: Option<Vec<serde_json::Value>>,
+    /// show: recorded picture of `step`, else of the end.
+    pub shot: Option<bool>,
+    pub step: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -134,10 +153,11 @@ fn slim_schema(v: &mut serde_json::Value) {
 
 /// `name(blank, blank): note`
 fn skill_line((name, s): &(String, Skill)) -> String {
+    let taped = if Store::open().is_some_and(|st| st.frame_count(name) > 0) { " [recorded: show shot=true]" } else { "" };
     let p = skills::params(&s.steps);
     let p = if p.is_empty() { String::new() } else { format!("({})", p.join(", ")) };
     let note = if s.note.is_empty() { String::new() } else { format!(": {}", format::cut(&s.note, 80)) };
-    format!("{name}{p}{note}")
+    format!("{name}{p}{note}{taped}")
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -194,14 +214,30 @@ impl Nuchdesk {
     }
 
     /// Run steps in order.
-    /// Name targets by their visible text ("Save"): it is waited for, so put a whole task in one call,
-    /// across windows, without look first. Then returns what changed: no look or shot needed after.
+    /// Name targets by visible text ("Save"): it is waited for, so do a whole task in one call,
+    /// no look first. Returns what changed.
     #[tool]
     async fn act(&self, Parameters(args): Parameters<ActArgs>) -> CallToolResult {
         let me = self.clone();
         tokio::task::spawn_blocking(move || {
+            let asked = args.shot.unwrap_or(false);
             let text = me.act_text(args);
-            me.answer(text, Some(serde_json::json!({ "changed": true })))
+            // With pictures off, one is only sent when the text cannot vouch
+            // for the result; memory saying it worked as before is enough.
+            if asked && !me.cfg.pictures && text.contains(WORKED) {
+                return me.answer(format!("{text}\n(no picture: the text confirms it)"), None);
+            }
+            if asked {
+                // The window just worked in, in the same answer: no extra call.
+                let win = {
+                    let mut sess = me.sess.lock().unwrap();
+                    let at = sess.reported.as_ref().map(|r| r.0);
+                    at.map(|h| sess.ids.win_id(h))
+                };
+                let width = if me.cfg.pictures { CHECK_WIDTH } else { SPARING_WIDTH };
+                return me.with_picture(text, serde_json::json!({ "win": win, "max_width": width, "quality": CHECK_QUALITY }));
+            }
+            me.answer(text, Some(serde_json::json!({ "changed": true, "max_width": CHECK_WIDTH, "quality": CHECK_QUALITY })))
         })
         .await
         .unwrap_or_else(|e| CallToolResult::success(vec![ContentBlock::text(err(e))]))
@@ -221,12 +257,35 @@ impl Nuchdesk {
         tokio::task::spawn_blocking(move || me.web_text(args).unwrap_or_else(err)).await.unwrap_or_else(err)
     }
 
-    /// Saved tasks that replay in one call. Use one when it fits the request. After doing a task that
-    /// may come back, save it. If a run stops midway, finish it with act and save under the same name.
+    /// Saved tasks that replay in one call; use one that fits.
+    /// If a run stops midway, finish with act and save under the same name.
     #[tool]
-    async fn skill(&self, Parameters(args): Parameters<SkillArgs>) -> String {
+    async fn skill(&self, Parameters(args): Parameters<SkillArgs>) -> CallToolResult {
         let me = self.clone();
-        tokio::task::spawn_blocking(move || me.skill_op(args).unwrap_or_else(err)).await.unwrap_or_else(err)
+        tokio::task::spawn_blocking(move || {
+            let (op, name, asked, step) = (args.op, args.name.clone(), args.shot.unwrap_or(false), args.step);
+            let text = me.skill_op(args).unwrap_or_else(err);
+            // A run that stopped is when a picture is really needed: how that step should look.
+            let want = match op {
+                SkillOp::Show if asked => Some(step),
+                SkillOp::Run => text.strip_prefix("stopped at ").and_then(|r| r.split_once('/')?.0.parse().ok()).map(Some),
+                _ => None,
+            };
+            let mut content = vec![ContentBlock::text(text)];
+            if let (Some(step), Some(name), Some(store)) = (want, name, Store::open()) {
+                if let Some(jpeg) = store.frame(&name, step) {
+                    use base64::Engine;
+                    content.push(ContentBlock::text(match step {
+                        Some(n) => format!("recorded: the screen before step {n}"),
+                        None => "recorded: how it ended".into(),
+                    }));
+                    content.push(ContentBlock::image(base64::engine::general_purpose::STANDARD.encode(jpeg), "image/jpeg"));
+                }
+            }
+            CallToolResult::success(content)
+        })
+        .await
+        .unwrap_or_else(|e| CallToolResult::success(vec![ContentBlock::text(err(e))]))
     }
 
     /// Clipboard text (getclip, setclip) or a Windows notification (notify).
@@ -288,8 +347,8 @@ impl Nuchdesk {
         .unwrap_or_else(err)
     }
 
-    /// Last resort, for looks and colors: a JPEG costs up to ~1,200 tokens. look also reads text in
-    /// games, canvases and images. Prefer changed=true, or a small region, over a window or screen.
+    /// Last resort, for looks and colors (up to ~1,200 tokens). look reads text in
+    /// games and images. Default: the window in front.
     #[tool(annotations(read_only_hint = true))]
     async fn shot(&self, Parameters(args): Parameters<ShotArgs>) -> CallToolResult {
         let me = self.clone();
@@ -333,7 +392,7 @@ impl Nuchdesk {
                 blanks.extend(args.args.unwrap_or_default());
                 let steps = skills::tidy(skills::blank(&steps, &blanks));
                 let note = args.note.or(old.map(|o| o.note)).unwrap_or_default();
-                let was_daily = store.replace(&name, Skill { note, daily: None, steps: steps.clone() })?;
+                let was_daily = store.replace(&name, Skill { note, daily: None, auto: false, steps: steps.clone() })?;
                 sess.history.clear();
                 sess.history_win = None;
                 let ask = skills::params(&steps);
@@ -355,7 +414,7 @@ impl Nuchdesk {
             sess.skill_args = args;
         }
         self.log.write("skill", name, "", "", None);
-        let act = ActArgs { steps, win: None, report: Some(Report::OnStop), settle_ms: None };
+        let act = ActArgs { steps, win: None, report: Some(Report::OnStop), settle_ms: None, shot: None };
         Ok(crate::core::runner::run(self.desk.as_ref(), &self.sess, &self.ctl, &self.policy, &self.log, act))
     }
 
@@ -370,41 +429,92 @@ impl Nuchdesk {
 
     /// What the tool says, with a picture after it when the user asked for pictures.
     fn answer(&self, text: String, shot: Option<serde_json::Value>) -> CallToolResult {
+        match shot {
+            Some(shot) if self.cfg.pictures => self.with_picture(text, shot),
+            _ => CallToolResult::success(vec![ContentBlock::text(text)]),
+        }
+    }
+
+    fn with_picture(&self, text: String, shot: serde_json::Value) -> CallToolResult {
         let mut content = vec![ContentBlock::text(text)];
-        if self.cfg.pictures {
-            if let Some(Ok((jpeg, line))) = shot.and_then(|a| serde_json::from_value(a).ok()).map(|a| self.shot_image(a)) {
-                use base64::Engine;
-                content.push(ContentBlock::image(base64::engine::general_purpose::STANDARD.encode(jpeg), "image/jpeg"));
-                content.push(ContentBlock::text(line));
-            }
+        if let Some(Ok((jpeg, line))) = serde_json::from_value(shot).ok().map(|a| self.shot_image(a)) {
+            use base64::Engine;
+            content.push(ContentBlock::image(base64::engine::general_purpose::STANDARD.encode(jpeg), "image/jpeg"));
+            content.push(ContentBlock::text(line));
         }
         CallToolResult::success(content)
     }
 
     fn act_text(&self, args: ActArgs) -> String {
         let me = self;
-        let from = {
+        let (from, seen_before) = {
             let mut sess = me.sess.lock().unwrap();
+            sess.reported = None;
             if sess.history.len() > HISTORY {
                 let extra = sess.history.len() - HISTORY / 2;
                 sess.history.drain(..extra);
                 // Name the app again: the step that did may be gone.
                 sess.history_win = None;
             }
-            sess.history.len()
+            (sess.history.len(), sess.last.clone())
         };
         let out = crate::core::runner::run(me.desk.as_ref(), &me.sess, &me.ctl, &me.policy, &me.log, args);
         if !out.starts_with("ok ") {
             return out;
         }
-        let done = {
-            let sess = me.sess.lock().unwrap();
-            sess.history[from.min(sess.history.len())..].to_vec()
-        };
-        match crate::core::habits::Habits::open().note(&done) {
-            times @ 2..=3 => format!("{out}\n(done {times} times now: keep it with skill op=save last={}, and use the skill next time)", done.len()),
-            _ => out,
+        match me.learn(from, &seen_before) {
+            Some(more) => format!("{out}\n{more}"),
+            None => out,
         }
+    }
+
+    /// Remember the steps that just worked; what to tell the AI about them.
+    fn learn(&self, from: usize, seen_before: &std::collections::HashMap<u64, Vec<format::Line>>) -> Option<String> {
+        if !self.cfg.learn {
+            return None;
+        }
+        let (app, done, appeared, visible) = {
+            let sess = self.sess.lock().unwrap();
+            let done = sess.history[from.min(sess.history.len())..].to_vec();
+            let (handle, app) = match &sess.reported {
+                Some((h, app)) => (Some(*h), app.clone()),
+                None => (None, sess.history_win.clone().unwrap_or_default()),
+            };
+            let now = handle.and_then(|h| sess.last.get(&h));
+            let names = |v: &Vec<format::Line>| v.iter().filter(|l| !l.flags.password && !l.name.is_empty()).map(|l| l.name.clone()).collect::<Vec<_>>();
+            let visible = now.map(names).unwrap_or_default();
+            // Without an earlier read of the window there is nothing to compare with.
+            let appeared = match handle.and_then(|h| seen_before.get(&h)) {
+                Some(before) => {
+                    let old: std::collections::HashSet<String> = names(before).into_iter().collect();
+                    visible.iter().filter(|n| !old.contains(*n)).cloned().collect()
+                }
+                None => vec![],
+            };
+            (app.to_lowercase(), done, appeared, visible)
+        };
+        let noted = crate::core::recall::Recall::open()?.note(&app, &done, &appeared, &visible)?;
+        let mut out = Vec::new();
+        if let Some(p) = &noted.seen {
+            out.push(format!("({WORKED}: \"{p}\" is there)"));
+        }
+        if let Some(p) = &noted.missing {
+            out.push(format!("(check: before, this ended with \"{p}\", which is not there)"));
+        }
+        if let Some(name) = &noted.new_skill {
+            out.push(format!("(now the skill \"{name}\": next time use skill op=run)"));
+        }
+        (!out.is_empty()).then(|| out.join("\n"))
+    }
+
+    /// Once per app and session: what has worked in it before.
+    fn recalled(&self, app: &str) -> Option<String> {
+        let app = app.to_lowercase();
+        if !self.cfg.learn || !self.sess.lock().unwrap().told.insert(app.clone()) {
+            return None;
+        }
+        let known = crate::core::recall::Recall::open()?.known(&app);
+        (!known.is_empty()).then(|| format!("worked here before:\n{}", known.join("\n")))
     }
 
     fn look_text(&self, args: LookArgs) -> anyhow::Result<String> {
@@ -415,6 +525,7 @@ impl Nuchdesk {
             return Ok(format::overview(&screens, &wins, &mut sess.ids));
         };
         let win = self.find_window(&id, &wins)?;
+        let recalled = self.recalled(&win.exe);
         let root = self.desk.tree(win.handle)?;
         let opts = format::TreeOpts {
             max: args.max.unwrap_or(400),
@@ -453,7 +564,10 @@ impl Nuchdesk {
             sess.pixels.insert(win.handle, now.lines);
         }
         sess.last.insert(win.handle, lines);
-        Ok(text)
+        Ok(match recalled {
+            Some(r) => format!("{text}\n{r}"),
+            None => text,
+        })
     }
 
     fn app_op(&self, args: AppArgs) -> anyhow::Result<String> {
@@ -536,11 +650,17 @@ impl Nuchdesk {
         }
         let screens = self.desk.screens()?;
         let wins = self.desk.windows()?;
+        // Asked for nothing in particular: the window in front is enough.
+        if args.win.is_none() && args.region.is_none() && args.screen.is_none() {
+            if let Some(w) = wins.iter().find(|w| w.focused && self.policy.check(w).is_ok()) {
+                args.win = Some(self.sess.lock().unwrap().ids.win_id(w.handle));
+            }
+        }
         let plan = {
             let sess = self.sess.lock().unwrap();
             crate::core::shot::plan(&args, &screens, &wins, &self.policy, &sess.ids).map_err(anyhow::Error::msg)?
         };
-        let max_width = args.max_width.unwrap_or(1280);
+        let max_width = args.max_width.unwrap_or(960);
         let jpeg = self.desk.capture(plan.region, &plan.blackout, max_width, args.quality.unwrap_or(60))?;
         let r = plan.region;
         let (w, h) = crate::core::shot::scaled_size(r.w as u32, r.h as u32, max_width);
@@ -574,7 +694,12 @@ impl Nuchdesk {
 
     /// Sent once when the AI connects: how to need few calls, and what is saved.
     fn instructions(&self) -> String {
-        let mut out = String::from("Each call costs seconds and tokens: do a whole task in one act, naming targets by their visible text. Do not look or take a shot unless a call's answer leaves you unsure.");
+        let mut out = String::from(HOW_TO);
+        out.push_str(if self.cfg.pictures {
+            "\nA picture comes with every look and act answer: never call shot."
+        } else {
+            "\nThe user keeps pictures off to save time: ask for one only when the text cannot tell whether it worked."
+        });
         let all = Store::open().map(|s| s.list()).unwrap_or_default();
         if !all.is_empty() {
             const SHOWN: usize = 30;

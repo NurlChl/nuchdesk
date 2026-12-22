@@ -36,7 +36,7 @@ fn store_round_trip_and_safe_names() {
     let dir = tempfile::tempdir().unwrap();
     let st = Store::at(dir.path().join("skills"));
     assert!(st.list().is_empty());
-    let sk = Skill { note: "kirim laporan".into(), steps: steps(json!([{"key": {"keys": "enter"}}])), daily: None };
+    let sk = Skill { note: "kirim laporan".into(), steps: steps(json!([{"key": {"keys": "enter"}}])), daily: None, auto: false };
     st.save("Laporan harian", &sk).unwrap();
     assert_eq!(st.load("laporan HARIAN").unwrap(), sk);
     assert_eq!(st.list().iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["laporan harian"]);
@@ -127,4 +127,23 @@ fn recent_steps_keep_their_app() {
     assert_eq!(show(3, None)[0], json!({"open": {"name": "calc"}}));
     assert_eq!(show(4, None)[0], json!({"use": {"win": "a.exe", "open": "C:\\a.exe"}}));
     assert_eq!(show(usize::MAX, None).as_array().unwrap().len(), 6);
+}
+
+#[test]
+fn a_recordings_pictures_follow_the_skill() {
+    let dir = tempfile::tempdir().unwrap();
+    let st = Store::at(dir.path().into());
+    let sk = Skill { steps: steps(json!([{"key": {"keys": "a"}}, {"key": {"keys": "b"}}])), ..Skill::default() };
+    st.save("x", &sk).unwrap();
+    st.save_frames("x", &[(1, vec![1]), (2, vec![2]), (0, vec![9])]).unwrap();
+    assert_eq!(st.frame_count("x"), 3);
+    assert_eq!(st.frame("x", Some(2)), Some(vec![2]));
+    assert_eq!(st.frame("x", None), Some(vec![9]));
+    st.replace("x", sk.clone()).unwrap();
+    assert_eq!(st.frame_count("x"), 3, "same steps keep their pictures");
+    st.replace("x", Skill { steps: steps(json!([{"key": {"keys": "c"}}])), ..Skill::default() }).unwrap();
+    assert_eq!(st.frame_count("x"), 0, "other steps do not");
+    st.save_frames("x", &[(0, vec![9])]).unwrap();
+    st.delete("x").unwrap();
+    assert!(!st.frames_dir("x").unwrap().exists());
 }

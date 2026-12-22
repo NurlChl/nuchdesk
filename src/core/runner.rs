@@ -333,6 +333,30 @@ impl Run<'_> {
         }
     }
 
+    /// Wait up to `ms`. Ends early once the screen has changed and then come to
+    /// rest: what was being waited for has happened.
+    fn pause(&self, ms: u64) -> StepResult {
+        const LOOK_EVERY: u64 = 100;
+        const RESTED: Duration = Duration::from_millis(800);
+        let start = Instant::now();
+        let total = Duration::from_millis(ms);
+        let mut last = self.frame();
+        let mut moved_at = None;
+        while start.elapsed() < total {
+            let left = total.saturating_sub(start.elapsed()).as_millis() as u64;
+            self.ctl.sleep(left.min(LOOK_EVERY)).map_err(|a| a.reason().to_string())?;
+            let now = self.frame();
+            if moved(&last, &now) {
+                moved_at = Some(Instant::now());
+            }
+            last = now;
+            if moved_at.is_some_and(|t: Instant| t.elapsed() >= RESTED) {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     /// The step as it can be replayed later: names instead of ids, a place in
     /// the window instead of on the screen. None: not worth keeping.
     fn portable(&self, step: &Step) -> Option<Step> {
@@ -646,7 +670,7 @@ impl Run<'_> {
                     None => Ok(()),
                 }
             }
-            Step::Wait { ms } => self.ctl.sleep(*ms).map_err(|a| a.reason().to_string()),
+            Step::Wait { ms } => self.pause(*ms),
             Step::Waitfor { text, gone, timeout_ms } => self.wait_for(text, gone.unwrap_or(false), timeout_ms.unwrap_or(DEFAULT_WAITFOR_MS)),
         }
     }
@@ -710,6 +734,7 @@ impl Run<'_> {
             Err(e) => return Some(format!("(could not read the window: {e})")),
         };
         let (lines, hidden) = prune(&tree, &TreeOpts::default());
+        sess.reported = Some((win.handle, win.exe.clone()));
         let drawn = pixels::read(self.desk, self.policy, &win, &wins, &tree, false, &mut sess.ocr);
         let text = match (kind, new_window, sess.last.get(&win.handle)) {
             (Report::Diff, false, Some(before)) => {
@@ -732,7 +757,7 @@ impl Run<'_> {
                     }
                     (true, Some(c)) if c.cells > STILL_CELLS => {
                         let r = c.area;
-                        format!("no text changes, but the picture changed at {},{} {}x{} (shot changed=true shows it)", r.x, r.y, r.w, r.h)
+                        format!("no text changes, but the picture changed at {},{} {}x{} (act shot=true shows the window)", r.x, r.y, r.w, r.h)
                     }
                     (true, _) => "no changes".into(),
                 }

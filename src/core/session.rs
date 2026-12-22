@@ -22,4 +22,8 @@ pub struct Session {
     pub pace: super::pace::Pace,
     /// The screen area the last `act` changed, for `shot changed=true`.
     pub changed: Option<super::model::Rect>,
+    /// The window the last `act` reported on, and its app.
+    pub reported: Option<(u64, String)>,
+    /// Apps whose remembered tasks the AI has been told.
+    pub told: std::collections::HashSet<String>,
 }

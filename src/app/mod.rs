@@ -3,7 +3,7 @@
 //! It is also the hub the MCP servers report to.
 
 use crate::config::{self, Config};
-use crate::core::habits::Habits;
+use crate::core::recall::Recall;
 use crate::core::memory;
 use crate::core::pace::Pace;
 use crate::platform::windows::install;
@@ -230,6 +230,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
                 pictures: ui.get_pictures_on(),
                 ask_first: ui.get_ask_first(),
                 check_updates: ui.get_updates_on(),
+                learn: ui.get_learn(),
             };
             let mut err = String::new();
             if let (Some(p), false) = (&cfg_path, autostart_only) {
@@ -248,6 +249,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
 
     // A newer version: looked for now and every few hours, installed on a click.
     ui.set_updates_on(cfg.check_updates);
+    ui.set_learn(cfg.learn);
     {
         let (weak, on) = (ui.as_weak(), cfg.check_updates);
         std::thread::spawn(move || {
@@ -500,7 +502,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
                     .into_iter()
                     .map(|(app, ms, times)| LearnedRow { app: app.into(), ms: ms as i32, times: times as i32 })
                     .collect();
-                repeated = Habits::at(Some(d.join("habits.dat"))).repeated() as i32;
+                repeated = Recall::at(d.clone()).counts().1 as i32;
             }
             let recent: Option<Vec<RecentItem>> = match (&log_path, board_recent) {
                 (Some(p), false) => Some(

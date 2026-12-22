@@ -76,6 +76,8 @@ pub struct ActArgs {
     pub report: Option<Report>,
     /// Longest wait for the screen to be still (default 1500).
     pub settle_ms: Option<u64>,
+    /// Add a picture, to check by eye.
+    pub shot: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change tool names or settings.
 
+## 0.3.0
+
+- Nuchdesk remembers what worked in each app, and what appeared when it did. The AI is told, and is warned when a repeated task does not end the same way. Typed text is not kept. Turn it off with **Learn from tasks**.
+- A task done twice becomes a skill by itself, named `auto ...`.
+- **Also record the screen** while recording a task: a picture per step, on your PC. The AI sees one when a run stops midway.
+- `act` can attach a small picture to its answer (`shot: true`), instead of a second call. With pictures off, none is sent when memory already confirms the result.
+- `wait` ends as soon as the screen has changed and come to rest.
+- Slider and progress values are read.
+- `shot` with no arguments takes the window in front, not the whole screen.
+
 ## 0.2.0
 
 - New window with a sidebar: Home, Connectors, Skills, Routines, Memory and Settings.
