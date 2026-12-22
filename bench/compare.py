@@ -25,7 +25,6 @@ import time
 import tiktoken
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
 import winutil  # noqa: E402
@@ -43,10 +42,24 @@ def count(result):
         if c.type == "text":
             text.append(c.text)
         elif c.type == "image":
-            w, h = Image.open(io.BytesIO(base64.b64decode(c.data))).size
+            w, h = image_size(base64.b64decode(c.data))
             img += w * h // 750
     joined = "\n".join(text)
     return len(ENC.encode(joined)), img, joined
+
+
+def image_size(data):
+    """Width and height of a PNG or JPEG, read from its header."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data.startswith(b"\xff\xd8"):
+        i = 2
+        while i + 9 <= len(data) and data[i] == 0xFF:
+            marker = data[i + 1]
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                return int.from_bytes(data[i + 7 : i + 9], "big"), int.from_bytes(data[i + 5 : i + 7], "big")
+            i += 2 + int.from_bytes(data[i + 2 : i + 4], "big")
+    raise ValueError("not a PNG or JPEG")
 
 
 class Meter:
