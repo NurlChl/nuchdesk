@@ -39,9 +39,29 @@ Nuchdesk is an [MCP](https://modelcontextprotocol.io) server with a small deskto
 ## Install
 
 1. **[Download `nuchdesk.exe`](https://github.com/NurlChl/nuchdesk/releases/latest/download/nuchdesk.exe)** and move it somewhere permanent, such as `C:\Tools\Nuchdesk\`. Your AI app starts it from there, so not in Downloads.
-2. **Double-click it** and press **Install**. The file is not code-signed yet, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*. You can [verify the download](SECURITY.md#check-a-download) first. You can change the folder; Nuchdesk is added to the Start menu and the desktop. When a new version is out, the app shows **Update now**.
+2. **Double-click it** and press **Install**. [Windows shows a warning?](#windows-shows-a-warning) You can change the folder; Nuchdesk is added to the Start menu and the desktop. When a new version is out, the app shows **Update now**.
 3. In **Connectors**, press **Connect** next to your AI app, then **restart that app**. Another app? [See below](#works-with-the-ai-app-you-like).
 4. **Ask for something**, for example: *"Open Calculator and work out 15% of 2,340."*
+
+**Or install with one line.** Open PowerShell from the Start menu, paste this and press Enter. Run it again to update.
+
+```powershell
+irm https://raw.githubusercontent.com/NurlChl/nuchdesk/main/install.ps1 | iex
+```
+
+It downloads the latest release, checks it against its checksum and installs it for your user, without administrator rights. [Read the script](install.ps1) first if you like.
+
+### Windows shows a warning?
+
+Nuchdesk is not code-signed yet, so Windows does not know its publisher. Leave your antivirus on: you do not have to turn anything off.
+
+| What you see | What to do |
+|---|---|
+| The browser holds the download back | In the list of downloads, open the **⋯** menu of the file and choose **Keep** |
+| **Windows protected your PC** | Press **More info**, then **Run anyway** |
+| There is no **Run anyway** | Right-click the file, **Properties**, tick **Unblock**, **OK**, and open it again |
+| **Smart App Control** blocked it | It has no exception for a single app. Please do not turn it off for Nuchdesk; a signed version is planned |
+| A **virus or threat** was found | Do not run it. [Check the download](SECURITY.md#check-a-download) and [tell us](https://github.com/NurlChl/nuchdesk/issues/new/choose) the name Windows gives |
 
 ### Works with the AI app you like
 
