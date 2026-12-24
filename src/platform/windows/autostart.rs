@@ -1,4 +1,5 @@
-//! "Start with Windows": a value under HKCU\...\Run that opens the app.
+//! "Start with Windows": a value under HKCU\...\Run that opens the app. The
+//! Store copy has a startup task instead.
 
 use std::path::Path;
 use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -33,10 +34,16 @@ pub fn set_at(key: &str, name: &str, exe: Option<&Path>) -> anyhow::Result<()> {
 }
 
 pub fn enabled() -> bool {
+    if super::package::is_store() {
+        return super::package::autostart_enabled();
+    }
     enabled_at(RUN_KEY, NAME)
 }
 
 pub fn set(on: bool) -> anyhow::Result<()> {
+    if super::package::is_store() {
+        return super::package::set_autostart(on);
+    }
     let exe = std::env::current_exe()?;
     set_at(RUN_KEY, NAME, on.then_some(exe.as_path()))
 }

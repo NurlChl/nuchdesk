@@ -6,7 +6,7 @@ use crate::config::{self, Config};
 use crate::core::recall::Recall;
 use crate::core::memory;
 use crate::core::pace::Pace;
-use crate::platform::windows::install;
+use crate::platform::windows::{install, package};
 use crate::update;
 use crate::connect::{self, Env, Status, Target};
 use crate::hub::board::{Board, client_label};
@@ -146,9 +146,13 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     // One app per user session: a second launch asks the first to show itself.
     // A downloaded copy offers to install itself, even while another runs.
     // Debug builds (the tests) only when asked.
+    // Windows takes care of the Store copy: nothing to install or update here.
+    let store = package::is_store();
+    let start_in_tray = start_in_tray || package::started_at_sign_in();
     let setup = std::env::var_os("NUCHDESK_SETUP").is_some()
         || (!cfg!(debug_assertions)
             && !start_in_tray
+            && !store
             && std::env::current_exe().is_ok_and(|now| install::installed_exe().is_none_or(|i| !i.as_os_str().eq_ignore_ascii_case(now.as_os_str()))));
     let (show, app) = if setup { (r"Local\Nuchdesk.ShowSetup", r"Local\Nuchdesk.Setup") } else { (r"Local\Nuchdesk.Show", r"Local\Nuchdesk.App") };
     let show_name = HSTRING::from(scoped(show));
@@ -251,7 +255,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     ui.set_updates_on(cfg.check_updates);
     ui.set_learn(cfg.learn);
     {
-        let (weak, on) = (ui.as_weak(), cfg.check_updates);
+        let (weak, on) = (ui.as_weak(), cfg.check_updates && !store);
         std::thread::spawn(move || {
             while on {
                 if let Ok(Some(tag)) = update::check(env!("CARGO_PKG_VERSION")) {
@@ -273,10 +277,13 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     }
     let env = Env::from_system();
     let exe = std::env::current_exe()?;
-    update::clean_up(&exe);
     let this_exe = exe.clone();
-    install::note_version(env!("CARGO_PKG_VERSION"));
-    ui.set_installed(install::installed());
+    if !store {
+        update::clean_up(&exe);
+        install::note_version(env!("CARGO_PKG_VERSION"));
+    }
+    ui.set_store(store);
+    ui.set_installed(store || install::installed());
     ui.set_setup(setup);
     ui.set_setup_folder(install::default_folder().display().to_string().into());
     let relaunch: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>> = Default::default();
@@ -357,6 +364,8 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
             });
         });
     }
+    // What AI apps should start; `exe` is this very file.
+    let exe = package::command_path()?;
     let setup = serde_json::json!({ "mcpServers": { "nuchdesk": { "command": exe } } });
     let setup = serde_json::to_string_pretty(&setup)?;
     ui.set_manual_setup(setup.as_str().into());
@@ -421,7 +430,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
         });
     }
 
-    let runs = skills::Runs::new(exe.clone(), run_config);
+    let runs = skills::Runs::new(this_exe.clone(), run_config);
     let tape = skills::wire(&ui, &status.ui, &runs);
 
     // Refresh from the board.

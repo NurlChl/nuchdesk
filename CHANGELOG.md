@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change tool names or settings.
 
+## Unreleased
+
+- Can be packed for the Microsoft Store. That copy is installed, updated and removed by Windows.
+
 ## 0.3.0
 
 - Nuchdesk remembers what worked in each app, and what appeared when it did. The AI is told, and is warned when a repeated task does not end the same way. Typed text is not kept. Turn it off with **Learn from tasks**.

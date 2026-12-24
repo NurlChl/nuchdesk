@@ -1,3 +1,4 @@
 /target
+/dist-store
 /bench/.venv
 __pycache__/

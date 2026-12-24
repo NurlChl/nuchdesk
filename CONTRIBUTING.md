@@ -34,6 +34,7 @@ Run them if you changed input, screen reading, the popup or the runner. Never wr
 | `src/app`, `ui` | The desktop app ([Slint](https://slint.dev)) |
 | `src/connect` | Registering with AI apps |
 | `lang` | Translations |
+| `packaging` | The Microsoft Store package |
 
 ## Ground rules
 
@@ -47,4 +48,4 @@ By contributing you agree that your work is released under the [MIT license](LIC
 
 ## Releases (maintainer)
 
-Set the version in `Cargo.toml` and `CHANGELOG.md`, run `cargo build` so `Cargo.lock` follows, commit, then push a tag such as `v0.1.0`. GitHub tests, builds, signs the build record and publishes the release.
+Set the version in `Cargo.toml` and `CHANGELOG.md`, run `cargo build` so `Cargo.lock` follows, commit, then push a tag such as `v0.1.0`. GitHub tests, builds, signs the build record and publishes the release. The Microsoft Store copy is sent in by hand: see [docs/store.md](docs/store.md).

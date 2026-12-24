@@ -1,0 +1,5 @@
+# From Partner Center: Nuchdesk > Product management > Product identity.
+# Copy the three values exactly. They are public, not secrets.
+name = ""                    # Package/Identity/Name
+publisher = ""               # Package/Identity/Publisher, starts with CN=
+publisher_display_name = ""  # Package/Properties/PublisherDisplayName

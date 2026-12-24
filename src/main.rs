@@ -25,7 +25,11 @@ Usage:
 While the AI works: Ctrl+Alt+Shift+P pauses, Ctrl+Alt+Shift+Backspace stops.";
 
 fn print_config() {
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    #[cfg(windows)]
+    let exe = nuchdesk::platform::windows::package::command_path();
+    #[cfg(not(windows))]
+    let exe = std::env::current_exe();
+    let exe = exe.map(|p| p.display().to_string()).unwrap_or_default();
     let json_exe = exe.replace('\\', "\\\\");
     println!(
         "Claude Code:\n  claude mcp add nuchdesk -- \"{exe}\"\n\n\
@@ -59,6 +63,11 @@ async fn main() -> anyhow::Result<()> {
             return Ok(());
         }
         Launch::App => return nuchdesk::app::run(config_path, choice.tray),
+        #[cfg(windows)]
+        Launch::Install | Launch::Uninstall if nuchdesk::platform::windows::package::is_store() => {
+            nuchdesk::launch::attach_parent_console();
+            anyhow::bail!("this copy is from the Microsoft Store; Windows installs and removes it");
+        }
         #[cfg(windows)]
         Launch::Install => {
             nuchdesk::launch::attach_parent_console();

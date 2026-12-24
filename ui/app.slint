@@ -399,6 +399,8 @@ export component AppWindow inherits Window {
     in-out property <bool> pictures-on;
     in-out property <bool> ask-first: true;
     in property <bool> installed: true;
+    // From the Microsoft Store: Windows installs, updates and removes it.
+    in property <bool> store;
     in property <string> install-error;
     in property <string> settings-error;
     // The settings file could not be read: show why and change nothing.
@@ -856,7 +858,7 @@ export component AppWindow inherits Window {
                             checked <=> root.learn;
                             toggled => { root.save-settings(); }
                         }
-                        SettingRow {
+                        if !root.store: SettingRow {
                             enabled: root.settings-load-error == "";
                             label: @tr("Check for updates");
                             hint: @tr("Asks GitHub for the newest version. Nothing about you is sent.");
@@ -868,7 +870,7 @@ export component AppWindow inherits Window {
                             checked <=> root.autostart-on;
                             toggled => { root.save-settings(); }
                         }
-                        HorizontalLayout {
+                        if !root.store: HorizontalLayout {
                             spacing: 10px;
                             Text {
                                 text: root.installed ? @tr("Installed: in the Start menu and on the desktop") : @tr("Not installed yet");

@@ -24,6 +24,8 @@ Only the latest release gets security fixes.
 - **Other programs running as you.** They can already do whatever Nuchdesk can.
 - **Skill files.** They are plain JSON, and text you type while recording is stored in them. Only use skills from people you trust, and read them first.
 
+What is stored and sent is in [PRIVACY.md](PRIVACY.md).
+
 ## Check a download
 
 Releases are built by GitHub from the tagged source, not on someone's laptop. To verify a file:

@@ -9,6 +9,7 @@ pub mod install;
 pub mod guard;
 pub mod input;
 pub mod ocr;
+pub mod package;
 pub mod overlay;
 pub mod record;
 pub mod theme;

@@ -55,10 +55,13 @@ pub fn run(args: UtilArgs) -> anyhow::Result<String> {
         }
         UtilOp::Notify => {
             let text = args.text.ok_or_else(|| anyhow::anyhow!("notify needs text"))?;
-            notify_rust::Notification::new()
-                .summary(args.title.as_deref().unwrap_or("Nuchdesk"))
-                .body(&text)
-                .show()?;
+            let mut n = notify_rust::Notification::new();
+            n.summary(args.title.as_deref().unwrap_or("Nuchdesk")).body(&text);
+            #[cfg(windows)]
+            if let Some(id) = crate::platform::windows::package::app_id() {
+                n.app_id(&id);
+            }
+            n.show()?;
             Ok("ok".into())
         }
     }
