@@ -280,7 +280,7 @@ pub fn run(config_path: Option<PathBuf>, start_in_tray: bool) -> anyhow::Result<
     let this_exe = exe.clone();
     if !store {
         update::clean_up(&exe);
-        install::note_version(env!("CARGO_PKG_VERSION"));
+        install::note_version(&exe, env!("CARGO_PKG_VERSION"));
     }
     ui.set_store(store);
     ui.set_installed(store || install::installed());

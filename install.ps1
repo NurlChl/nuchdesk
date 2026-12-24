@@ -32,15 +32,23 @@
         $now = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayIcon
         $folder = if ($now) { Split-Path $now } else { Join-Path $env:LOCALAPPDATA 'Programs\Nuchdesk' }
 
+        $installed = Join-Path $folder 'nuchdesk.exe'
+        # An open copy keeps running the old version until it is closed.
+        $open = @(Get-Process nuchdesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installed })
+
         try {
             $run = Start-Process $exe -ArgumentList '--install', "`"$folder`"" -Wait -PassThru
         } catch {
             throw "Windows did not let Nuchdesk start: $($_.Exception.Message)"
         }
-        $installed = Join-Path $folder 'nuchdesk.exe'
         if ($run.ExitCode -ne 0 -or (Get-FileHash $installed -ErrorAction SilentlyContinue).Hash -ne $line.Substring(0, 64)) { throw "Could not install into $folder." }
-        Write-Host "Installed in $folder. Opening Nuchdesk: press Connect next to your AI app."
-        Start-Process $installed -ArgumentList '--app'
+        if ($open) {
+            Write-Host "Updated in $folder, but the old version is still open."
+            Write-Host 'To finish: choose Quit on the Nuchdesk icon in the tray, open Nuchdesk again, and restart your AI apps.'
+        } else {
+            Write-Host "Installed in $folder. Opening Nuchdesk: press Connect next to your AI app."
+            Start-Process $installed -ArgumentList '--app'
+        }
     } finally {
         Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
     }

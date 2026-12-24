@@ -73,9 +73,14 @@ pub fn installed_exe() -> Option<PathBuf> {
     (r.0 == 0).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])))
 }
 
-/// Keep "Installed apps" right after an update.
-pub fn note_version(version: &str) {
-    if installed_exe().is_some() {
+/// Whether `exe` is the installed copy, and not another one that was opened.
+pub fn is_installed_copy(exe: &Path, installed: Option<&Path>) -> bool {
+    installed.is_some_and(|i| i.as_os_str().eq_ignore_ascii_case(exe.as_os_str()))
+}
+
+/// Keep "Installed apps" right after an update of the installed copy, `exe`.
+pub fn note_version(exe: &Path, version: &str) {
+    if is_installed_copy(exe, installed_exe().as_deref()) {
         let _ = set_text("DisplayVersion", version);
     }
 }

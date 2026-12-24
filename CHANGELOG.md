@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 ## Unreleased
 
 - Install or update with one line in PowerShell.
+- Opening another copy of Nuchdesk no longer changes the version shown under **Installed apps**.
 - Can be packed for the Microsoft Store. That copy is installed, updated and removed by Windows.
 
 ## 0.3.0

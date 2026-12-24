@@ -1,5 +1,5 @@
 #![cfg(windows)]
-use nuchdesk::platform::windows::install::{place, target_in};
+use nuchdesk::platform::windows::install::{is_installed_copy, place, target_in};
 use std::path::Path;
 
 #[test]
@@ -24,4 +24,12 @@ fn the_program_and_skills_are_copied_without_overwriting() {
     assert_eq!(std::fs::read_to_string(to.join("skills").join("b.json")).unwrap(), "b");
     assert!(from.join("skills").join("b.json").is_file());
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn only_the_installed_copy_may_change_the_noted_version() {
+    let installed = Path::new(r"D:\Nuchdesk\nuchdesk.exe");
+    assert!(is_installed_copy(Path::new(r"d:\nuchdesk\Nuchdesk.exe"), Some(installed)));
+    assert!(!is_installed_copy(Path::new(r"D:\src\target\release\nuchdesk.exe"), Some(installed)));
+    assert!(!is_installed_copy(installed, None));
 }
